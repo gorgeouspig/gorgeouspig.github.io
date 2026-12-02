@@ -6,10 +6,10 @@
   <title>Eiji Kato</title>
   <meta name="description" content="Eiji Kato — Ph.D. student, Uemura Lab, The University of Tokyo. Cryo-electron tomography of individual microtubules and βIII-tubulin-mediated Taxol resistance.">
   <meta property="og:title" content="Eiji Kato — The University of Tokyo">
-  <meta property="og:description" content="Cryo-ET of individual microtubules and βIII-tubulin-mediated Taxol resistance. ICBBS 2026 poster.">
+  <meta property="og:description" content="Cryo-ET of individual microtubules and βIII-tubulin-mediated Taxol resistance.">
   <meta property="og:type" content="profile">
   <meta property="og:url" content="https://gorgeouspig.github.io/">
-  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%232f6f5e'/><g fill='white'><circle cx='10' cy='9' r='3'/><circle cx='16' cy='9' r='3'/><circle cx='22' cy='9' r='3'/><circle cx='13' cy='16' r='3'/><circle cx='19' cy='16' r='3'/><circle cx='10' cy='23' r='3'/><circle cx='16' cy='23' r='3'/><circle cx='22' cy='23' r='3'/></g></svg>">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230B8BEE'/><g fill='%23FFCD00'><circle cx='10' cy='9' r='3'/><circle cx='22' cy='9' r='3'/><circle cx='16' cy='16' r='3'/><circle cx='10' cy='23' r='3'/><circle cx='22' cy='23' r='3'/></g><g fill='white'><circle cx='16' cy='9' r='3'/><circle cx='10' cy='16' r='3'/><circle cx='22' cy='16' r='3'/><circle cx='16' cy='23' r='3'/></g></svg>">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -24,38 +24,40 @@
     })();
   </script>
   <style>
-    /* Layout: single reading column; header, then poster card, then CV lists. */
+    /* Layout: single reading column; header, then research card, then CV lists.
+       Colors follow the business card: UTokyo Blue (#0B8BEE) and UTokyo Yellow (#FFCD00)
+       for decoration; --accent is a darker blue so links keep enough contrast on --bg. */
     :root {
-      --bg: #f7f6f2;
+      --bg: #f6f7f9;
       --surface: #ffffff;
-      --text: #1d1f1e;
-      --muted: #5c6460;
-      --line: #e2e0d8;
-      --accent: #2f6f5e;
-      --accent-soft: #e3efe9;
+      --text: #1b1f24;
+      --muted: #5a6470;
+      --line: #e1e5ea;
+      --accent: #0a6ab8;
+      --accent-soft: #e4f1fc;
       --font-body: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
       --font-mono: "IBM Plex Mono", ui-monospace, monospace;
     }
     @media (prefers-color-scheme: dark) {
       :root:not([data-theme="light"]) {
-        --bg: #121514;
-        --surface: #1a1e1c;
-        --text: #e8ebe9;
-        --muted: #9aa39e;
-        --line: #2a302d;
-        --accent: #7cc4ad;
-        --accent-soft: #1d2b26;
+        --bg: #111418;
+        --surface: #191d23;
+        --text: #e7eaee;
+        --muted: #9aa3ad;
+        --line: #2a3038;
+        --accent: #6cb8f5;
+        --accent-soft: #16263a;
         color-scheme: dark;
       }
     }
     :root[data-theme="dark"] {
-      --bg: #121514;
-      --surface: #1a1e1c;
-      --text: #e8ebe9;
-      --muted: #9aa39e;
-      --line: #2a302d;
-      --accent: #7cc4ad;
-      --accent-soft: #1d2b26;
+      --bg: #111418;
+      --surface: #191d23;
+      --text: #e7eaee;
+      --muted: #9aa3ad;
+      --line: #2a3038;
+      --accent: #6cb8f5;
+      --accent-soft: #16263a;
       color-scheme: dark;
     }
     :root[data-lang="ja"] .en, :root:not([data-lang="ja"]) .ja { display: none !important; }
@@ -90,8 +92,7 @@
     .lang button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
 
     header { padding: 48px 0 48px; }
-    .lattice { display: block; width: 100%; height: 44px; margin-bottom: 28px; }
-    .lattice circle { fill: var(--accent); }
+    .lattice { display: block; width: 100%; height: 60px; margin-bottom: 28px; }
     h1 {
       font-size: clamp(2.2rem, 7vw, 3.2rem);
       line-height: 1.1; margin: 0 0 14px; letter-spacing: -0.02em;
@@ -99,6 +100,9 @@
     .role { margin: 0 0 4px; font-size: 1.05rem; }
     .lab { margin: 0 0 24px; color: var(--muted); }
     .lead { font-size: 1.08rem; margin: 0 0 12px; max-width: 38em; }
+    ol.approach { font-size: 1.08rem; margin: 0 0 12px; padding-left: 1.5em; max-width: 38em; }
+    ol.approach li { margin: 0 0 10px; padding-left: .2em; }
+    ol.approach .detail { display: block; margin-top: 2px; font-size: .9em; color: var(--muted); }
     .links { display: flex; flex-wrap: wrap; gap: 10px; padding: 0; margin: 24px 0 0; list-style: none; }
     .links li { min-width: 0; max-width: 100%; }
     .links a {
@@ -108,6 +112,7 @@
     }
     .links a:hover { border-color: var(--accent); color: var(--accent); }
     .links svg { width: 17px; height: 17px; fill: currentColor; flex: none; }
+    .addr { margin: 14px 0 0; color: var(--muted); font-size: .9rem; overflow-wrap: anywhere; }
 
     section { padding: 40px 0; border-top: 1px solid var(--line); }
     h2 {
@@ -116,7 +121,7 @@
       color: var(--muted); margin: 0 0 22px;
     }
 
-    .poster {
+    .card {
       background: var(--surface); border: 1px solid var(--line);
       border-radius: 12px; padding: 22px 24px;
     }
@@ -125,7 +130,7 @@
       letter-spacing: .06em; padding: 2px 10px; border-radius: 999px;
       background: var(--accent-soft); color: var(--accent); margin-bottom: 10px;
     }
-    .poster h3 { margin: 0 0 8px; font-size: 1.3rem; line-height: 1.35; text-wrap: balance; }
+    .card h3 { margin: 0 0 8px; font-size: 1.3rem; line-height: 1.35; text-wrap: balance; }
     .meta { margin: 0 0 4px; color: var(--muted); font-size: .95rem; }
     .meta strong { color: var(--text); font-weight: 500; }
     .findings { margin: 18px 0 0; padding: 0; list-style: none; counter-reset: f; }
@@ -169,7 +174,7 @@
 
     @media (max-width: 560px) {
       header { padding: 32px 0 36px; }
-      .poster { padding: 18px 18px; }
+      .card { padding: 18px 18px; }
       dl.edu { grid-template-columns: 1fr; gap: 0; }
       dl.edu dd { margin-bottom: 12px; }
     }
@@ -185,16 +190,24 @@
     </div>
 
     <header>
-      <svg class="lattice" viewBox="0 0 720 44" preserveAspectRatio="xMinYMid meet" aria-hidden="true" id="lattice"></svg>
+      <svg class="lattice" viewBox="0 0 720 60" preserveAspectRatio="xMinYMid meet" aria-hidden="true" id="lattice"></svg>
       <h1>Eiji Kato</h1>
       <p class="role en">Ph.D. student, Department of Biological Sciences, Graduate School of Science, The University of Tokyo</p>
-      <p class="role ja">東京大学 大学院理学系研究科 生物科学専攻 博士課程</p>
+      <p class="role ja">東京大学 大学院理学系研究科 生物科学専攻 博士後期課程</p>
       <p class="lab en">Uemura Lab · Supervisor: Prof. Sotaro Uemura · Research advisor: Dr. Tomohiro Shima</p>
       <p class="lab ja">上村研究室（指導教員：上村 想太郎 教授／研究指導：島 知弘 博士）</p>
-      <p class="lead en">I measure the structural heterogeneity of individual microtubules by cryo-electron tomography, building automated pipelines for 3D filament detection and analyzing measurement bias and uncertainty.</p>
-      <p class="lead ja">クライオ電子線トモグラフィーで、微小管一本一本の構造のばらつきを測っています。3D でフィラメントを自動検出するパイプラインを作り、測定のバイアスや不確かさも解析しています。</p>
-      <p class="lead en">My current project asks why cancer cells with more βIII-tubulin resist Taxol, combining non-averaging cryo-ET of individual microtubules with molecular simulations.</p>
-      <p class="lead ja">いまのテーマは、βIII-チューブリンの多いがん細胞がなぜ Taxol に耐性を示すのか。平均化しない微小管ごとのクライオ ET と分子シミュレーションを組み合わせて調べています。</p>
+      <p class="lead en">I study why cancer cells with elevated βIII-tubulin expression resist Taxol, an anticancer drug that stabilizes microtubules.</p>
+      <p class="lead ja">βIII-チューブリンを高発現するがん細胞が、なぜ抗がん剤 Taxol に耐性を示すのかを研究しています。</p>
+      <p class="lead en">I currently use two main approaches:</p>
+      <ol class="approach en">
+        <li>Cryo-electron tomography (cryo-ET). I measure the lattice of individual microtubules without averaging.<span class="detail">I build automated pipelines that detect filaments in 3D, and my analysis accounts for measurement bias and uncertainty.</span></li>
+        <li>Molecular dynamics (MD) simulations. I examine how βIII-tubulin contributes to microtubule stability.<span class="detail">All-atom simulations give the binding strength between tubulins, and coarse-grained simulations use these values to estimate how easily microtubules fall apart.</span></li>
+      </ol>
+      <p class="lead ja">現在の研究では、主に以下の2つの手法を用いています。</p>
+      <ol class="approach ja">
+        <li>クライオ電子線トモグラフィー（cryo-ET）で、微小管の格子構造を平均化せずに1本ずつ測る。<span class="detail">3D でフィラメントを自動検出するパイプラインを作り、測定のバイアスや不確かさも考慮した解析を行う。</span></li>
+        <li>分子動力学シミュレーション（MD simulations）で、βIII-チューブリンが微小管の安定性にどのように寄与するかを調べる。<span class="detail">全原子で結合の強さを調べ、その値をもとに粗視化シミュレーションで微小管のこわれやすさを見積もる。</span></li>
+      </ol>
       <ul class="links">
         <li><a href="mailto:kato-eiji994@g.ecc.u-tokyo.ac.jp">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h18a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zm1 2.4V17h16V7.4l-8 5.6-8-5.6zM5.6 7l6.4 4.5L18.4 7H5.6z"/></svg>
@@ -202,29 +215,13 @@
         <li><a href="https://github.com/gorgeouspig">
           <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
           GitHub</a></li>
-        <!-- TODO: ORCID -->
+        <li><a href="https://www.linkedin.com/in/eijikato55/">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.45 20.45h-3.56v-5.57c0-1.33-.02-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.35V9h3.41v1.56h.05c.48-.9 1.64-1.85 3.37-1.85 3.6 0 4.27 2.37 4.27 5.46v6.28zM5.34 7.43a2.06 2.06 0 1 1 0-4.13 2.06 2.06 0 0 1 0 4.13zM7.12 20.45H3.56V9h3.56v11.45zM22.22 0H1.77C.79 0 0 .77 0 1.73v20.54C0 23.23.79 24 1.77 24h20.45c.98 0 1.78-.77 1.78-1.73V1.73C24 .77 23.2 0 22.22 0z"/></svg>
+          LinkedIn</a></li>
       </ul>
+      <p class="addr en">Room 575, 5F East Wing, Faculty of Science Bldg. 1, 7-3-1 Hongo, Bunkyo-ku, Tokyo 113-0033, Japan</p>
+      <p class="addr ja">〒113-0033 東京都文京区本郷7-3-1 理学部1号館 東棟5階 575号室</p>
     </header>
-
-    <section id="icbbs2026">
-      <h2><span class="en">ICBBS 2026 Poster</span><span class="ja">ICBBS 2026 ポスター発表</span></h2>
-      <article class="poster">
-        <span class="badge">POSTER 2-130 · WED NOV 25, 2026 · BUSAN</span>
-        <h3>Structural Basis of β3-Tubulin-Mediated Taxol Resistance</h3>
-        <p class="meta"><strong>Eiji Kato</strong>, Hiroshi Yamaguchi, Yuji Sakai, Tomohiro Shima</p>
-        <p class="meta">ICBBS 2026 / Biophysical Society of Japan, BEXCO, Busan</p>
-        <p class="meta"><span class="en">Poster <strong>2-130</strong> · Wed, Nov 25 · I am at the poster 14:20–15:20</span><span class="ja">ポスター番号 <strong>2-130</strong>・11月25日（水）・説明の時間 14:20–15:20</span></p>
-        <ol class="findings">
-          <li class="en">Taxol does not need to expand the microtubule lattice <span class="note">(cryo-ET)</span>.</li>
-          <li class="ja">Taxol は微小管の格子を広げなくてもよい <span class="note">（クライオ ET）</span></li>
-          <li class="en">βIII-tubulin has intrinsically weak lateral contacts <span class="note">(all-atom MD)</span>.</li>
-          <li class="ja">βIII-チューブリンは、もともと横方向の結合が弱い <span class="note">（全原子 MD）</span></li>
-          <li class="en">βIII is not straightened by Taxol <span class="note">(preliminary; all-atom MD and a coarse-grained end model)</span>.</li>
-          <li class="ja">βIII は Taxol でまっすぐにならない <span class="note">（予備的な結果。全原子 MD と粗視化した末端モデル）</span></li>
-        </ol>
-        <p class="ask"><span class="en">The poster includes unpublished data, so the PDF is not shared. Please talk to me at the poster, or email me:</span><span class="ja">未発表のデータを含むため、ポスターの PDF はお渡ししていません。会場でお声がけいただくか、メールでご連絡ください：</span> <a href="mailto:kato-eiji994@g.ecc.u-tokyo.ac.jp">kato-eiji994@g.ecc.u-tokyo.ac.jp</a></p>
-      </article>
-    </section>
 
     <section id="presentations">
       <h2><span class="en">Conference Presentations</span><span class="ja">学会発表</span></h2>
@@ -235,7 +232,7 @@
         </li>
         <li>
           <span class="when"><span class="en">Nov 2026 · Poster</span><span class="ja">2026年11月 · ポスター</span></span>
-          E. Kato, H. Yamaguchi, Y. Sakai, T. Shima. “Structural basis of β3-tubulin-mediated Taxol resistance.” ICBBS 2026 / BSJ, Busan.
+          E. Kato, H. Yamaguchi, Y. Sakai, T. Shima. “Structural basis of β3-tubulin-mediated Taxol resistance.” ICBBS 2026 / BSJ, Busan. <span class="award"><span class="en">Student and Early Career Researcher Poster Award.</span><span class="ja">Student and Early Career Researcher Poster Award</span></span>
         </li>
         <li>
           <span class="when"><span class="en">Oct 2026 · Poster</span><span class="ja">2026年10月 · ポスター</span></span>
@@ -259,9 +256,9 @@
     <section id="methods">
       <h2><span class="en">Methods</span><span class="ja">手法</span></h2>
       <ul class="list">
-        <li><span class="en">Cryo-electron tomography of individual microtubules (non-averaging lattice analysis; cylindra, IMOD)</span><span class="ja">微小管一本ずつのクライオ電子線トモグラフィー（平均化しない格子解析。cylindra、IMOD）</span></li>
+        <li><span class="en">Cryo-ET of individual microtubules (non-averaging lattice analysis; cylindra, IMOD)</span><span class="ja">微小管一本ずつのCryo-ET解析（非平均化格子構造解析。cylindra、IMOD）</span></li>
         <li><span class="en">Automated 3D filament detection (classical and deep learning)</span><span class="ja">3D フィラメントの自動検出（古典的手法と深層学習）</span></li>
-        <li><span class="en">Molecular dynamics analysis (MDAnalysis); coarse-grained simulations of microtubule ends</span><span class="ja">分子動力学の解析（MDAnalysis）、微小管末端の粗視化シミュレーション</span></li>
+        <li><span class="en">Analysis of MD simulation trajectories (MDAnalysis); coarse-grained simulations of microtubule ends</span><span class="ja">MD simulations トラジェクトリの解析（MDAnalysis）、微小管末端の粗視化シミュレーション</span></li>
         <li><span class="en">Tubulin purification, cryo-EM grid preparation</span><span class="ja">チューブリンの精製、クライオ EM グリッドの作製</span></li>
       </ul>
     </section>
@@ -269,7 +266,7 @@
     <section id="education">
       <h2><span class="en">Education</span><span class="ja">学歴</span></h2>
       <dl class="edu">
-        <dt>2026 – </dt><dd><span class="en">Ph.D. course, Biological Sciences, Graduate School of Science, The University of Tokyo</span><span class="ja">東京大学 大学院理学系研究科 生物科学専攻 博士課程</span></dd>
+        <dt>2026 – </dt><dd><span class="en">Ph.D. course, Biological Sciences, Graduate School of Science, The University of Tokyo</span><span class="ja">東京大学 大学院理学系研究科 生物科学専攻 博士後期課程</span></dd>
         <dt>2024 – 2026</dt><dd><span class="en">M.Sc., Biological Sciences, Graduate School of Science, The University of Tokyo</span><span class="ja">東京大学 大学院理学系研究科 生物科学専攻 修士課程 修了</span></dd>
         <dt>2020 – 2024</dt><dd><span class="en">B.Sc., Biological Sciences, Faculty of Science, The University of Tokyo</span><span class="ja">東京大学 理学部 生物学科 卒業</span></dd>
       </dl>
@@ -278,6 +275,7 @@
     <section id="awards">
       <h2><span class="en">Awards</span><span class="ja">受賞</span></h2>
       <ul class="list">
+        <li><span class="when"><span class="en">Nov 2026</span><span class="ja">2026年11月</span></span><span class="en">Student and Early Career Researcher Poster Award, ICBBS 2026 (Busan)</span><span class="ja">Student and Early Career Researcher Poster Award、ICBBS 2026（釜山）</span></li>
         <li><span class="when"><span class="en">Sep 2026</span><span class="ja">2026年9月</span></span><span class="en">Poster Presentation Award, Molecular Motor Workshop</span><span class="ja">ポスター発表賞（Molecular Motor Workshop）</span></li>
       </ul>
     </section>
@@ -319,14 +317,33 @@
       });
       sync();
 
-      // Decorative tubulin-lattice dots in the header
+      // Header decoration: a microtubule seen from the side, as on the business card.
+      // 13 protofilaments at angles k*2pi/13, projected: y = cy + R*sin(theta), row height ~ cos(theta),
+      // darker toward the edges. Alpha = UTokyo Blue, beta = UTokyo Yellow. Neighboring protofilaments
+      // are offset by 0.23 monomer (13-protofilament, 3-start helix); B-lattice, no seam drawn.
       var svg = document.getElementById('lattice'), out = '';
-      for (var c = 0; c < 45; c++) {
-        for (var r = 0; r < 3; r++) {
-          var x = 8 + c * 16, y = 8 + r * 14 + (c % 2 ? 7 : 0);
-          if (y > 40) continue;
-          var o = (0.25 + 0.75 * Math.abs(Math.sin(c * 0.37 + r))).toFixed(2);
-          out += '<circle cx="' + x + '" cy="' + y + '" r="5" opacity="' + o + '"/>';
+      var W = 720, cy = 30, R = 28, n = 13, d = 2 * Math.PI / n, m = 15;
+      var gIn = 1.2, gOut = 4.2, gSide = 2.2;
+      function mix(hex, s) {
+        var v = parseInt(hex.slice(1), 16), f = 1 - s;
+        var r = Math.round(((v >> 16) & 255) * f), g = Math.round(((v >> 8) & 255) * f), b = Math.round((v & 255) * f);
+        return 'rgb(' + r + ',' + g + ',' + b + ')';
+      }
+      for (var k = 0; k < n; k++) {
+        var mid = k * d, cs = Math.cos(mid);
+        if (cs <= 0.12) continue;
+        var ya = cy + R * Math.sin(mid - d / 2), yb = cy + R * Math.sin(mid + d / 2);
+        var y0 = Math.min(ya, yb), h = Math.abs(yb - ya);
+        if (h < 2.5) continue;
+        var shade = 0.3 * (1 - cs), off = k * 0.23 * m;
+        var rx = Math.min(4, (h - gSide) / 2.2).toFixed(2);
+        var cA = mix('#0B8BEE', shade), cB = mix('#FFCD00', shade);
+        for (var j = -2; j * m + off < W + m; j++) {
+          var alpha = ((j % 2) + 2) % 2 === 0;
+          var lo = alpha ? gOut / 2 : gIn / 2, hi = alpha ? gIn / 2 : gOut / 2;
+          out += '<rect x="' + (j * m + off + lo).toFixed(2) + '" y="' + (y0 + gSide / 2).toFixed(2) +
+                 '" width="' + (m - lo - hi).toFixed(2) + '" height="' + (h - gSide).toFixed(2) +
+                 '" rx="' + rx + '" fill="' + (alpha ? cA : cB) + '"/>';
         }
       }
       svg.innerHTML = out;
