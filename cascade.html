@@ -1,0 +1,661 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cascade</title>
+  <meta name="claude:search" content="Cascade is a match-three puzzle game. Swap neighbouring pieces to line up three or more of the same shape, set off chain reactions and make special pieces, across fifteen stages with goals and star ratings, or in a twenty-move score attack. Colourful geometric pieces sit on a deep green board. Similar to tile-matching games of the swap-and-match genre.">
+  <meta name="description" content="A match-three puzzle: line up three or more, chain combos, and clear 15 stages.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%2314322b'/><circle cx='10' cy='11' r='5' fill='%23ef5a4c'/><rect x='17' y='6' width='10' height='10' rx='2' fill='%233fb57a'/><path d='M16 17l6 10H10z' fill='%23f2b632'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var l = null;
+      try { l = localStorage.getItem('lang'); } catch (e) {}
+      if (l !== 'ja' && l !== 'en') l = /^ja\b/i.test(navigator.language || '') ? 'ja' : 'en';
+      document.documentElement.setAttribute('data-lang', l);
+      document.documentElement.lang = l;
+    })();
+  </script>
+  <style>
+    /* Layout: one column; title and score strip, the board in a deep green housing, rules below. */
+    :root {
+      --bg: #f7f6f2; --surface: #ffffff; --text: #1d1f1e; --muted: #5c6460;
+      --line: #e2e0d8; --accent: #2f6f5e; --accent-soft: #e3efe9;
+      --house: #14322b; --house-cell: rgba(255, 255, 255, .06); --house-ink: #e9f3ee;
+      --font-body: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #121514; --surface: #1a1e1c; --text: #e8ebe9; --muted: #9aa39e;
+        --line: #2a302d; --accent: #7cc4ad; --accent-soft: #1d2b26;
+        --house: #0c201b; --house-cell: rgba(255, 255, 255, .05);
+        color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #121514; --surface: #1a1e1c; --text: #e8ebe9; --muted: #9aa39e;
+      --line: #2a302d; --accent: #7cc4ad; --accent-soft: #1d2b26;
+      --house: #0c201b; --house-cell: rgba(255, 255, 255, .05);
+      color-scheme: dark;
+    }
+    :root[data-lang="ja"] .en, :root:not([data-lang="ja"]) .ja { display: none !important; }
+
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); line-height: 1.6; overflow-x: clip; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    button { font: inherit; color: inherit; }
+    button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .wrap {
+      max-width: 600px; margin: 0 auto; padding-block: 20px 56px;
+      padding-left: max(16px, env(safe-area-inset-left, 0px));
+      padding-right: max(16px, env(safe-area-inset-right, 0px));
+    }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .back { text-decoration: none; font-size: .95rem; }
+    .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 3px; }
+    .lang button { font-size: .85rem; line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 9px 14px; cursor: pointer; }
+    .lang button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+
+    h1 { font-size: 2.2rem; line-height: 1.05; letter-spacing: -0.02em; margin: 24px 0 4px; }
+    .sub { margin: 0 0 18px; color: var(--muted); }
+
+    [hidden] { display: none !important; }
+    .modes { display: flex; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 4px; margin-bottom: 12px; }
+    .modes button { flex: 1; min-height: 44px; border: 0; border-radius: 9px; background: none; color: var(--muted); cursor: pointer; }
+    .modes button[aria-pressed="true"] { background: var(--accent); color: var(--surface); font-weight: 600; }
+    .goals { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-bottom: 12px; min-height: 40px; }
+    .goal { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 4px 14px 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, .1); font: 600 1rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+    .goal svg { width: 26px; height: 26px; }
+    .goal.done { background: #f2b632; color: #1d1f1e; }
+    .stages { margin-top: 22px; }
+    .stages h2 { font-size: 1.05rem; margin: 0 0 10px; }
+    .grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+    .grid button { min-height: 56px; padding: 4px 0; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); cursor: pointer; font-weight: 600; line-height: 1.25; }
+    .grid button small { display: block; font-size: .8rem; letter-spacing: .05em; color: var(--muted); }
+    .grid button[aria-current="true"] { border-color: var(--accent); background: var(--accent-soft); }
+    .grid button:disabled { opacity: .4; cursor: default; }
+    .over .stars { font-size: 2.6rem; line-height: 1; color: #f2b632; letter-spacing: .1em; }
+
+    .house { background: var(--house); color: var(--house-ink); border-radius: 18px; padding: 14px; }
+    .hud { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+    .stat { background: rgba(255, 255, 255, .07); border-radius: 10px; padding: 8px 12px; }
+    .stat small { display: block; font-size: .78rem; opacity: .75; }
+    .stat b { font: 600 1.45rem/1.2 var(--font-mono); font-variant-numeric: tabular-nums; }
+    .stat.low b { color: #ffb4a6; }
+
+    .board {
+      position: relative; width: 100%; aspect-ratio: 1; border-radius: 10px; overflow: hidden;
+      touch-action: none; user-select: none; -webkit-user-select: none;
+      background:
+        repeating-conic-gradient(var(--house-cell) 0 25%, transparent 0 50%) 0 0 / 25% 25%;
+    }
+    .p {
+      position: absolute; left: 0; top: 0; width: 12.5%; height: 12.5%;
+      transition: transform .22s cubic-bezier(.3, .7, .4, 1), opacity .2s;
+      will-change: transform;
+    }
+    .p svg { display: block; width: 92%; height: 92%; margin: 4%; overflow: visible; filter: drop-shadow(0 2px 0 rgba(0, 0, 0, .25)); transition: transform .18s; }
+    .p.sel svg { transform: scale(1.14); }
+    .p.sel::before { content: ""; position: absolute; inset: 4%; border-radius: 10px; border: 2px solid rgba(255, 255, 255, .8); }
+    .p.pop svg { transform: scale(0); transition: transform .2s ease-in; }
+    .p.born svg { animation: born .3s ease-out; }
+    @keyframes born { from { transform: scale(.2); } }
+    .p[data-sp="bomb"] svg, .p[data-sp="color"] svg { animation: glow 1.6s ease-in-out infinite; }
+    @keyframes glow { 50% { transform: scale(1.06); } }
+
+    .toast {
+      position: absolute; left: 50%; top: 42%; transform: translate(-50%, -50%);
+      font: 700 clamp(1.4rem, 6vw, 2.2rem)/1 var(--font-body); color: #fff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, .35); pointer-events: none; opacity: 0; white-space: nowrap;
+    }
+    .toast.show { animation: toast .8s ease-out; }
+    @keyframes toast { 0% { opacity: 0; transform: translate(-50%, -30%); } 20% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -80%); } }
+
+    .over {
+      position: absolute; inset: 0; display: grid; place-content: center; gap: 10px; text-align: center;
+      background: rgba(10, 25, 21, .82); color: #fff; padding: 16px;
+    }
+    .over h2 { margin: 0; font-size: 1.8rem; line-height: 1.1; }
+    .over p { margin: 0; }
+    .over .big { font: 700 2.6rem/1.1 var(--font-mono); }
+    .play {
+      justify-self: center; margin-top: 6px; min-height: 44px; padding: 10px 22px; border: 0; border-radius: 999px;
+      background: #f2b632; color: #1d1f1e; font-weight: 700; cursor: pointer;
+    }
+    .bar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-top: 12px; flex-wrap: wrap; }
+    .bar .btn {
+      min-height: 40px; padding: 8px 16px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .25);
+      background: transparent; color: var(--house-ink); cursor: pointer;
+    }
+    .bar .btn:hover { border-color: #fff; }
+    .combo { font-size: .9rem; opacity: .85; }
+
+    .rules { margin-top: 26px; }
+    .rules h2 { font-size: 1.05rem; margin: 0 0 10px; }
+    .legend { display: grid; gap: 10px; margin: 0; padding: 0; list-style: none; }
+    .legend li { display: flex; gap: 12px; align-items: center; }
+    .legend svg { flex: none; width: 40px; height: 40px; }
+    .legend span { min-width: 0; }
+    .note { color: var(--muted); font-size: .9rem; }
+
+    @media (prefers-reduced-motion: reduce) {
+      .p, .p svg { transition: none !important; animation: none !important; }
+      .toast.show { animation: none; }
+    }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a class="back" href="./">← Eiji Kato</a>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+        <button type="button" data-set-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </div>
+
+    <h1>Cascade</h1>
+    <p class="sub">
+      <span class="en">Swap neighbours to line up three or more. Clear <span data-count>15</span> stages, or go for a high score.</span>
+      <span class="ja">隣同士を入れ替えて3つ以上そろえよう。全<span data-count>15</span>ステージとスコアアタックで遊べます。</span>
+    </p>
+
+    <div class="modes" role="group" aria-label="Mode">
+      <button type="button" data-mode="stage" aria-pressed="true"><span class="en">Stages</span><span class="ja">ステージ</span></button>
+      <button type="button" data-mode="score" aria-pressed="false"><span class="en">Score attack</span><span class="ja">スコアアタック</span></button>
+    </div>
+
+    <div class="house">
+      <div class="hud">
+        <div class="stat"><small><span class="en">Score</span><span class="ja">スコア</span></small><b id="score">0</b></div>
+        <div class="stat" id="movesBox"><small><span class="en">Moves</span><span class="ja">残り手数</span></small><b id="moves">20</b></div>
+        <div class="stat" id="bestBox"><small><span class="en">Best</span><span class="ja">ベスト</span></small><b id="best">0</b></div>
+        <div class="stat" id="stageBox"><small><span class="en">Stage</span><span class="ja">ステージ</span></small><b id="stage">1</b></div>
+      </div>
+      <div class="goals" id="goals"></div>
+      <div class="board" id="board" aria-label="Game board">
+        <div class="toast" id="toast"></div>
+      </div>
+      <div class="bar">
+        <span class="combo" id="combo">
+          <span class="en">Drag a piece onto its neighbour, or tap two neighbours.</span>
+          <span class="ja">駒を隣へドラッグ、または隣り合う2つを順にタップ。</span>
+        </span>
+        <button type="button" class="btn" id="restart"><span class="en">Restart</span><span class="ja">最初から</span></button>
+      </div>
+    </div>
+
+    <div class="stages" id="stages">
+      <h2><span class="en">Choose a stage</span><span class="ja">ステージを選ぶ</span></h2>
+      <div class="grid" id="stageGrid"></div>
+    </div>
+
+    <div class="rules">
+      <h2><span class="en">Special pieces</span><span class="ja">特殊な駒</span></h2>
+      <ul class="legend" id="legend"></ul>
+      <p class="note">
+        <span class="en">Chains score more: each cascade in a row multiplies the points. Finish a stage with moves to spare for more stars. Your progress stays in this browser.</span>
+        <span class="ja">連鎖するほど得点の倍率が上がります。手数を多く残してクリアすると星が増えます。進み具合とベストスコアはこのブラウザに保存されます。</span>
+      </p>
+    </div>
+  </div>
+
+  <script>
+  {
+    const W = 8, H = 8, K = 6, MOVES = 20;
+    const COLORS = ['#ef5a4c', '#f2b632', '#3fb57a', '#3d8bef', '#9b6cf0', '#ef6fb0'];
+    const SHAPES = [
+      '<circle cx="50" cy="50" r="36"/>',
+      '<path d="M50 14 L88 82 H12 Z"/>',
+      '<rect x="16" y="16" width="68" height="68" rx="10"/>',
+      '<path d="M50 8 L90 50 L50 92 L10 50 Z"/>',
+      '<path d="M50 10 L86 30 V70 L50 90 L14 70 V30 Z"/>',
+      '<path d="M50 8 L61 38 L92 39 L67 58 L76 89 L50 71 L24 89 L33 58 L8 39 L39 38 Z"/>'
+    ];
+    // ---------- difficulty ----------
+    // One line per stage. To add a stage, append a line at the END: saved stars are stored by position.
+    //   kinds   how many shapes are in play (3 to 6; fewer = easier)
+    //   moves   moves allowed
+    //   score   goal: reach this score (optional)
+    //   collect goal: clear this many of a shape, { shape: count } (optional)
+    //           0 circle, 1 triangle, 2 square, 3 diamond, 4 hexagon, 5 star; must be below kinds
+    const LEVELS = [
+      { kinds: 5, moves: 20, score: 800 },
+      { kinds: 5, moves: 20, collect: { 0: 18 } },
+      { kinds: 5, moves: 20, score: 1600 },
+      { kinds: 5, moves: 20, collect: { 1: 20, 3: 20 } },
+      { kinds: 5, moves: 20, score: 1800, collect: { 2: 22 } },
+      { kinds: 6, moves: 22, score: 1300 },
+      { kinds: 6, moves: 22, collect: { 5: 22 } },
+      { kinds: 6, moves: 22, collect: { 0: 18, 4: 18 } },
+      { kinds: 6, moves: 22, score: 1600, collect: { 3: 20 } },
+      { kinds: 6, moves: 20, score: 1700 },
+      { kinds: 6, moves: 22, collect: { 1: 17, 2: 17, 5: 17 } },
+      { kinds: 6, moves: 20, score: 1700, collect: { 0: 20 } },
+      { kinds: 6, moves: 20, collect: { 3: 20, 4: 20 } },
+      { kinds: 6, moves: 20, score: 1900 },
+      { kinds: 6, moves: 20, score: 1900, collect: { 1: 20, 5: 20 } }
+    ];
+    // Share of moves left over needed for 3 and 2 stars.
+    const STARS = { three: .3, two: .1 };
+    const root = document.documentElement;
+    const $ = id => document.getElementById(id);
+    const board = $('board'), toast = $('toast');
+    const lang = () => root.getAttribute('data-lang') === 'ja' ? 'ja' : 'en';
+    const T = {
+      en: { combo: n => 'Combo ×' + n, shuffle: 'Shuffled' },
+      ja: { combo: n => n + ' 連鎖！', shuffle: 'シャッフル' }
+    };
+    const both = (en, ja) => '<span class="en">' + en + '</span><span class="ja">' + ja + '</span>';
+
+    function svg(k, sp) {
+      if (sp === 'color') {
+        const dots = COLORS.map((c, i) => {
+          const a = i * Math.PI / 3, x = 50 + 22 * Math.cos(a), y = 50 + 22 * Math.sin(a);
+          return '<circle cx="' + x.toFixed(1) + '" cy="' + y.toFixed(1) + '" r="9" fill="' + c + '"/>';
+        }).join('');
+        return '<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="42" fill="#f4f6f5" stroke="#ffffff" stroke-width="4"/>' + dots + '<circle cx="50" cy="50" r="8" fill="#1d1f1e"/></svg>';
+      }
+      const c = COLORS[k];
+      let s = '<svg viewBox="0 0 100 100" aria-hidden="true"><g fill="' + c + '" stroke="' + c + '" stroke-width="8" stroke-linejoin="round">' + SHAPES[k] + '</g>' +
+        '<ellipse cx="38" cy="36" rx="13" ry="7" fill="#ffffff" opacity=".38" transform="rotate(-30 38 36)"/>';
+      if (sp === 'row') s += '<path d="M20 42H80M20 58H80" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity=".92"/>';
+      if (sp === 'col') s += '<path d="M42 20V80M58 20V80" stroke="#ffffff" stroke-width="7" stroke-linecap="round" opacity=".92"/>';
+      if (sp === 'bomb') s += '<circle cx="50" cy="50" r="47" fill="none" stroke="#ffffff" stroke-width="5" stroke-dasharray="9 7"/>';
+      return s + '</svg>';
+    }
+
+    // ---------- state ----------
+    let grid = [], score = 0, moves = MOVES, best = 0, busy = false, over = false, sel = null, nextId = 0;
+    let mode = 'stage', level = 0, kinds = K, got = Array(K).fill(0), stars = [], pending = null;
+    try { best = +localStorage.getItem('cascade-best') || 0; } catch (e) {}
+    try { const d = JSON.parse(localStorage.getItem('cascade-stages')); if (Array.isArray(d)) stars = LEVELS.map((_, i) => Math.min(3, Math.max(0, d[i] | 0))); } catch (e) {}
+    const unlocked = i => i === 0 || stars[i - 1] > 0;
+    const starText = n => '★'.repeat(n) + '☆'.repeat(3 - n);
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    const frame = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    const rnd = n => Math.random() * n | 0;
+    const at = (x, y) => (x >= 0 && x < W && y >= 0 && y < H) ? grid[y][x] : null;
+
+    function mk(k, sp) {
+      const el = document.createElement('div');
+      el.className = 'p';
+      const p = { id: nextId++, k, sp: sp || null, el };
+      paintPiece(p);
+      board.insertBefore(el, toast);
+      return p;
+    }
+    function paintPiece(p) { p.el.innerHTML = svg(p.k, p.sp); p.el.dataset.sp = p.sp || ''; }
+    function place(p, x, y, instant) {
+      if (instant) p.el.style.transition = 'none';
+      p.el.style.transform = 'translate(' + (x * 100) + '%,' + (y * 100) + '%)';
+      if (instant) { void p.el.offsetWidth; p.el.style.transition = ''; }
+    }
+    function renderAll() { for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y][x]) place(grid[y][x], x, y); }
+
+    function hud() {
+      $('score').textContent = score;
+      $('moves').textContent = moves;
+      $('best').textContent = best;
+      $('stage').textContent = level + 1;
+      $('movesBox').classList.toggle('low', moves <= 5);
+      const st = mode === 'stage';
+      $('bestBox').hidden = st; $('stageBox').hidden = $('goals').hidden = $('stages').hidden = !st;
+      if (st) $('goals').innerHTML = goals().map(g =>
+        '<span class="goal' + (g.have >= g.need ? ' done' : '') + '">' + (g.k === undefined ? both('Score', 'スコア') : svg(g.k)) +
+        '<span>' + Math.min(g.have, g.need) + ' / ' + g.need + '</span></span>').join('');
+    }
+    function goals() {
+      const L = LEVELS[level], out = [];
+      if (L.score) out.push({ have: score, need: L.score });
+      Object.entries(L.collect || {}).forEach(([k, n]) => out.push({ k: +k, have: got[k], need: n }));
+      return out;
+    }
+    const cleared = () => mode === 'stage' && goals().every(g => g.have >= g.need);
+    // Stars by share of moves left over.
+    function rating() { const left = moves / LEVELS[level].moves; return left >= STARS.three ? 3 : left >= STARS.two ? 2 : 1; }
+    function drawMenu() {
+      document.querySelectorAll('[data-mode]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+      $('stageGrid').innerHTML = LEVELS.map((_, i) =>
+        '<button type="button" data-level="' + i + '" aria-current="' + (i === level) + '"' + (unlocked(i) ? '' : ' disabled') + '>' +
+        (i + 1) + '<small>' + starText(stars[i] || 0) + '</small></button>').join('');
+    }
+    function flash(text) {
+      toast.textContent = text;
+      toast.classList.remove('show'); void toast.offsetWidth; toast.classList.add('show');
+    }
+
+    // ---------- matching ----------
+    const same = (a, b) => a && b && a.k >= 0 && a.k === b.k;
+    function findRuns() {
+      const runs = [];
+      for (let y = 0; y < H; y++) {
+        let x = 0;
+        while (x < W) {
+          let e = x + 1;
+          while (e < W && same(grid[y][x], grid[y][e])) e++;
+          if (e - x >= 3) runs.push({ dir: 'h', cells: Array.from({ length: e - x }, (_, i) => [x + i, y]) });
+          x = e;
+        }
+      }
+      for (let x = 0; x < W; x++) {
+        let y = 0;
+        while (y < H) {
+          let e = y + 1;
+          while (e < H && same(grid[y][x], grid[e][x])) e++;
+          if (e - y >= 3) runs.push({ dir: 'v', cells: Array.from({ length: e - y }, (_, i) => [x, y + i]) });
+          y = e;
+        }
+      }
+      return runs;
+    }
+    function lineAt(x, y) {
+      const p = grid[y][x];
+      if (!p || p.k < 0) return false;
+      let h = 1, v = 1;
+      for (let i = x - 1; i >= 0 && same(p, grid[y][i]); i--) h++;
+      for (let i = x + 1; i < W && same(p, grid[y][i]); i++) h++;
+      for (let i = y - 1; i >= 0 && same(p, grid[i][x]); i--) v++;
+      for (let i = y + 1; i < H && same(p, grid[i][x]); i++) v++;
+      return h >= 3 || v >= 3;
+    }
+    function swapCells(a, b) { const t = grid[a.y][a.x]; grid[a.y][a.x] = grid[b.y][b.x]; grid[b.y][b.x] = t; }
+    function hasMove() {
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        if (grid[y][x].sp === 'color') return true;
+        for (const [dx, dy] of [[1, 0], [0, 1]]) {
+          const b = { x: x + dx, y: y + dy };
+          if (b.x >= W || b.y >= H) continue;
+          const a = { x, y };
+          swapCells(a, b);
+          const ok = lineAt(a.x, a.y) || lineAt(b.x, b.y);
+          swapCells(a, b);
+          if (ok) return true;
+        }
+      }
+      return false;
+    }
+
+    // ---------- clearing ----------
+    const key = (x, y) => y * W + x;
+    function expand(clear) {
+      const queue = [...clear];
+      while (queue.length) {
+        const kk = queue.pop(), x = kk % W, y = kk / W | 0, p = grid[y][x];
+        if (!p || !p.sp || p.fired) continue;
+        p.fired = true;
+        let add = [];
+        if (p.sp === 'row') for (let i = 0; i < W; i++) add.push(key(i, y));
+        if (p.sp === 'col') for (let i = 0; i < H; i++) add.push(key(x, i));
+        if (p.sp === 'bomb') for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) if (at(x + i, y + j)) add.push(key(x + i, y + j));
+        if (p.sp === 'color') {
+          const counts = Array(K).fill(0);
+          grid.forEach(r => r.forEach(q => { if (q && q.k >= 0) counts[q.k]++; }));
+          const k = counts.indexOf(Math.max(...counts));
+          for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) if (grid[yy][xx] && grid[yy][xx].k === k) add.push(key(xx, yy));
+        }
+        add.forEach(a => { if (!clear.has(a)) { clear.add(a); queue.push(a); } });
+      }
+    }
+    async function pop(clear, mult) {
+      score += clear.size * 10 * mult;
+      const els = [];
+      clear.forEach(kk => {
+        const x = kk % W, y = kk / W | 0, p = grid[y][x];
+        if (!p) return;
+        if (p.k >= 0) got[p.k]++;
+        p.el.classList.add('pop'); els.push(p.el); grid[y][x] = null;
+      });
+      hud();
+      await wait(200);
+      els.forEach(e => e.remove());
+    }
+    async function gravity() {
+      for (let x = 0; x < W; x++) {
+        let ny = H - 1;
+        for (let y = H - 1; y >= 0; y--) {
+          if (grid[y][x]) { const p = grid[y][x]; grid[y][x] = null; grid[ny][x] = p; ny--; }
+        }
+        const gap = ny + 1;
+        for (let y = ny; y >= 0; y--) {
+          const p = mk(rnd(kinds));
+          place(p, x, y - gap, true);
+          grid[y][x] = p;
+        }
+      }
+      await frame();
+      renderAll();
+      await wait(260);
+    }
+
+    async function resolve(swapped) {
+      let combo = 0;
+      while (true) {
+        const runs = findRuns();
+        if (!runs.length) break;
+        combo++;
+        const clear = new Set(), inH = new Set(), inV = new Set(), used = new Set(), create = [];
+        runs.forEach(r => r.cells.forEach(([x, y]) => { clear.add(key(x, y)); (r.dir === 'h' ? inH : inV).add(key(x, y)); }));
+        inH.forEach(kk => {
+          if (inV.has(kk) && !used.has(kk)) {
+            const x = kk % W, y = kk / W | 0;
+            create.push({ x, y, k: grid[y][x].k, sp: 'bomb' });
+            runs.forEach(r => { if (r.cells.some(c => key(c[0], c[1]) === kk)) r.cells.forEach(c => used.add(key(c[0], c[1]))); });
+          }
+        });
+        runs.forEach(r => {
+          if (r.cells.length < 4 || r.cells.some(c => used.has(key(c[0], c[1])))) return;
+          const hit = swapped && r.cells.find(c => swapped.some(s => s.x === c[0] && s.y === c[1]));
+          const [x, y] = hit || r.cells[r.cells.length >> 1];
+          create.push({ x, y, k: grid[y][x].k, sp: r.cells.length >= 5 ? 'color' : (r.dir === 'h' ? 'row' : 'col') });
+          r.cells.forEach(c => used.add(key(c[0], c[1])));
+        });
+        swapped = null;
+        expand(clear);
+        if (combo > 1) flash(T[lang()].combo(combo));
+        await pop(clear, combo);
+        create.forEach(c => {
+          const p = mk(c.sp === 'color' ? -1 : c.k, c.sp);
+          grid[c.y][c.x] = p; place(p, c.x, c.y, true); p.el.classList.add('born');
+        });
+        await gravity();
+      }
+    }
+
+    async function shuffleBoard() {
+      let tries = 0;
+      do {
+        const ks = [];
+        grid.forEach(r => r.forEach(p => { if (p.k >= 0) ks.push(p.k); }));
+        for (let i = ks.length - 1; i > 0; i--) { const j = rnd(i + 1); [ks[i], ks[j]] = [ks[j], ks[i]]; }
+        let n = 0;
+        grid.forEach(r => r.forEach(p => { if (p.k >= 0) p.k = ks[n++]; }));
+        if (++tries > 50) grid.forEach(r => r.forEach(p => { if (p.k >= 0 && !p.sp) p.k = rnd(kinds); }));
+      } while ((findRuns().length || !hasMove()) && tries < 200);
+      grid.forEach(r => r.forEach(paintPiece));
+      flash(T[lang()].shuffle);
+      await wait(400);
+    }
+
+    async function colorBlast(a, b) {
+      const pa = grid[a.y][a.x], pb = grid[b.y][b.x];
+      const clear = new Set();
+      if (pa.sp === 'color' && pb.sp === 'color') {
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) clear.add(key(x, y));
+        grid.forEach(r => r.forEach(p => { p.fired = true; }));
+      } else {
+        const prism = pa.sp === 'color' ? pa : pb, other = prism === pa ? pb : pa;
+        prism.fired = true;
+        for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (grid[y][x] === prism || grid[y][x].k === other.k) clear.add(key(x, y));
+        expand(clear);
+      }
+      await pop(clear, 2);
+      await gravity();
+    }
+
+    async function trySwap(a, b) {
+      if (busy || over) return;
+      busy = true;
+      const pa = grid[a.y][a.x], pb = grid[b.y][b.x];
+      swapCells(a, b); renderAll(); await wait(220);
+      if (pa.sp === 'color' || pb.sp === 'color') {
+        moves--; hud();
+        await colorBlast(a, b);
+        await resolve(null);
+      } else if (!findRuns().length) {
+        swapCells(a, b); renderAll(); await wait(220);
+        busy = false; return;
+      } else {
+        moves--; hud();
+        await resolve([a, b]);
+      }
+      hud();
+      if (cleared() || moves <= 0) end();
+      else if (!hasMove()) await shuffleBoard();
+      busy = false;
+      if (pending) { const f = pending; pending = null; f(); }
+    }
+
+    // Menu clicks during a cascade wait until the board settles.
+    const when = f => { if (busy) pending = f; else f(); };
+
+    function end() {
+      over = true;
+      let head, mid, msg = '', btn, next;
+      if (mode === 'score') {
+        const isBest = score > best;
+        if (isBest) { best = score; try { localStorage.setItem('cascade-best', String(best)); } catch (e) {} }
+        head = both('Out of moves', '手数がなくなりました'); mid = '<p class="big">' + score + '</p>';
+        msg = isBest ? both('New best!', 'ベスト更新！') : both('Best ' + best, 'ベスト ' + best);
+        btn = both('Play again', 'もう一度'); next = () => newGame();
+      } else if (cleared()) {
+        const n = rating(), last = level === LEVELS.length - 1;
+        if (n > (stars[level] || 0)) { stars[level] = n; try { localStorage.setItem('cascade-stages', JSON.stringify(Array.from(LEVELS, (_, i) => stars[i] || 0))); } catch (e) {} }
+        head = last ? both('Final stage clear!', '最終ステージクリア！') : both('Stage ' + (level + 1) + ' clear!', 'ステージ' + (level + 1) + ' クリア！');
+        mid = '<p class="stars" aria-label="' + n + ' / 3">' + starText(n) + '</p>';
+        msg = both('Moves left: ' + moves, '残り ' + moves + ' 手');
+        btn = last ? both('Play again', 'もう一度') : both('Next stage', '次のステージへ');
+        next = () => { if (!last) level++; newGame(); };
+      } else {
+        head = both('Out of moves', '手数がなくなりました'); mid = '';
+        msg = both('So close. Give it another go.', 'もう一度挑戦してみよう。');
+        btn = both('Try again', 'やり直す'); next = () => newGame();
+      }
+      hud(); drawMenu();
+      const o = document.createElement('div');
+      o.className = 'over';
+      o.innerHTML = '<h2>' + head + '</h2>' + mid + '<p>' + msg + '</p><button type="button" class="play">' + btn + '</button>';
+      o.querySelector('.play').addEventListener('click', () => when(next));
+      board.appendChild(o);
+      o.querySelector('.play').focus({ preventScroll: true });
+    }
+
+    function newGame(saved) {
+      board.querySelectorAll('.p, .over').forEach(e => e.remove());
+      grid = []; sel = null; over = false; busy = false;
+      if (saved) { mode = saved.mode || 'score'; level = saved.level || 0; }
+      kinds = mode === 'stage' ? LEVELS[level].kinds : K;
+      got = saved && saved.got ? saved.got.slice() : Array(K).fill(0);
+      score = saved ? saved.score : 0; moves = saved ? saved.moves : mode === 'stage' ? LEVELS[level].moves : MOVES;
+      for (let y = 0; y < H; y++) {
+        grid.push([]);
+        for (let x = 0; x < W; x++) {
+          let k, sp = null;
+          if (saved) { k = saved.g[y][x][0]; sp = saved.g[y][x][1]; }
+          else {
+            do { k = rnd(kinds); } while (
+              (x >= 2 && grid[y][x - 1].k === k && grid[y][x - 2].k === k) ||
+              (y >= 2 && grid[y - 1][x].k === k && grid[y - 2][x].k === k));
+          }
+          grid[y].push(mk(k, sp));
+        }
+      }
+      grid.forEach((r, y) => r.forEach((p, x) => place(p, x, y, true)));
+      if (!saved && !hasMove()) { newGame(); return; }
+      hud(); drawMenu();
+      if (cleared() || moves <= 0) end();
+    }
+
+    // ---------- input ----------
+    function cellAt(e) {
+      const r = board.getBoundingClientRect();
+      const x = Math.floor((e.clientX - r.left) / r.width * W), y = Math.floor((e.clientY - r.top) / r.height * H);
+      return (x >= 0 && x < W && y >= 0 && y < H) ? { x, y } : null;
+    }
+    function select(c) {
+      if (sel) { const p = at(sel.x, sel.y); if (p) p.el.classList.remove('sel'); }
+      sel = c;
+      if (sel) { const p = at(sel.x, sel.y); if (p) p.el.classList.add('sel'); }
+    }
+    let drag = null;
+    board.addEventListener('pointerdown', e => {
+      if (busy || over) return;
+      const c = cellAt(e);
+      if (!c) return;
+      drag = { c, x: e.clientX, y: e.clientY };
+      try { board.setPointerCapture(e.pointerId); } catch (err) {}
+    });
+    board.addEventListener('pointermove', e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y, cs = board.clientWidth / W;
+      if (Math.max(Math.abs(dx), Math.abs(dy)) < cs * .35) return;
+      const c = drag.c, t = Math.abs(dx) > Math.abs(dy) ? { x: c.x + Math.sign(dx), y: c.y } : { x: c.x, y: c.y + Math.sign(dy) };
+      drag = null; select(null);
+      if (t.x >= 0 && t.x < W && t.y >= 0 && t.y < H) trySwap(c, t);
+    });
+    board.addEventListener('pointerup', () => {
+      if (!drag) return;
+      const c = drag.c; drag = null;
+      if (sel && Math.abs(sel.x - c.x) + Math.abs(sel.y - c.y) === 1) { const s = sel; select(null); trySwap(s, c); }
+      else if (sel && sel.x === c.x && sel.y === c.y) select(null);
+      else select(c);
+    });
+    board.addEventListener('pointercancel', () => { drag = null; });
+    $('restart').addEventListener('click', () => when(() => newGame()));
+    document.querySelectorAll('[data-mode]').forEach(b => b.addEventListener('click', () => when(() => {
+      if (mode === b.dataset.mode) return;
+      mode = b.dataset.mode; newGame();
+    })));
+    $('stageGrid').addEventListener('click', e => {
+      const b = e.target.closest('[data-level]');
+      if (!b || b.disabled) return;
+      when(() => { level = +b.dataset.level; newGame(); board.scrollIntoView({ block: 'center' }); });
+    });
+
+    // ---------- language ----------
+    const langBtns = document.querySelectorAll('[data-set-lang]');
+    function syncLang() { langBtns.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.setLang === lang()))); }
+    langBtns.forEach(b => b.addEventListener('click', () => {
+      root.setAttribute('data-lang', b.dataset.setLang); root.lang = b.dataset.setLang;
+      try { localStorage.setItem('lang', b.dataset.setLang); } catch (e) {}
+      syncLang();
+    }));
+    syncLang();
+
+    // ---------- legend ----------
+    const LEG = [
+      [svg(0, 'row'), 'Line up 4 in a row: clears its whole row when matched.', '横に4つ：消えるとその行をまるごと消す'],
+      [svg(3, 'col'), 'Line up 4 in a column: clears its whole column.', '縦に4つ：その列をまるごと消す'],
+      [svg(2, 'bomb'), 'Make an L or T shape: blasts the 3×3 around it.', 'L字・T字：周りの3×3を消す'],
+      [svg(-1, 'color'), 'Line up 5: swap it with any piece to clear every piece of that shape.', '5つそろえる：入れ替えた相手と同じ形をすべて消す']
+    ];
+    $('legend').innerHTML = LEG.map(l => '<li>' + l[0] + '<span><span class="en">' + l[1] + '</span><span class="ja">' + l[2] + '</span></span></li>').join('');
+
+    // ---------- start (keeps the game across page updates) ----------
+    const snapshot = () => ({ g: grid.map(r => r.map(p => [p.k, p.sp])), score, moves, mode, level, got });
+    window.claude?.hot?.snapshot?.(() => (grid.length && !busy ? snapshot() : null));
+    document.querySelectorAll('[data-count]').forEach(e => { e.textContent = LEVELS.length; });
+    const start = d => {
+      const open = LEVELS.findIndex((_, i) => !stars[i]);
+      level = open < 0 ? 0 : open;
+      newGame(d && d.g ? d : undefined);
+    };
+    window.claude?.hot?.ready ? window.claude.hot.ready(start) : start(window.claude?.hot?.data ?? {});
+  }
+  </script>
+</body>
+</html>
