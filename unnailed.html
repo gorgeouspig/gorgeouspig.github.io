@@ -50,6 +50,7 @@
     .back { text-decoration: none; font-size: .95rem; }
     .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 3px; }
     .lang button { font-size: .85rem; line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 9px 14px; }
+    .head .lang button { padding: 11px 12px; }
     .lang button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 12px; }
     h1 { font-size: 2rem; line-height: 1.05; letter-spacing: -.02em; margin: 0; }
@@ -69,11 +70,15 @@
     .next { display: grid; align-content: center; justify-items: center; gap: 4px; font-size: .82rem; line-height: 1.1; padding: 0 4px; }
     .next div { display: flex; gap: 4px; min-height: 26px; }
     .next svg { width: 26px; height: 26px; }
-    .view { position: relative; background: linear-gradient(#8ecbe0, #d9eef0 75%); height: min(118vw, calc(100vh - 325px), 600px); height: min(118vw, calc(100svh - 325px), 600px); min-height: 320px; }
+    .view { position: relative; background: linear-gradient(#8ecbe0, #d9eef0 75%); height: min(118vw, calc(100vh - 336px), 600px); height: min(118vw, calc(100svh - 336px), 600px); min-height: 320px; }
     canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
     canvas:active { cursor: grabbing; }
     .zoom { position: absolute; right: 10px; bottom: 10px; display: grid; gap: 6px; }
     .zoom button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .85); color: #1d1f1e; font-size: 1.4rem; line-height: 1; }
+    .xray { position: absolute; right: 10px; top: 10px; min-height: 44px; padding: 6px 16px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .85); color: #1d1f1e; font-size: .95rem; font-weight: 600; }
+    .xray b { font-weight: 500; margin-left: 4px; }
+    .xray:disabled { opacity: .55; cursor: default; }
+    .xray[aria-pressed="true"] { background: #1d1f1e; color: #fff; }
     .left { position: absolute; left: 10px; top: 10px; margin: 0; background: rgba(255, 255, 255, .85); color: #1d1f1e; border-radius: 999px; padding: 4px 12px; font-size: .9rem; font-weight: 600; pointer-events: none; }
     .say { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 130px); background: rgba(29, 31, 30, .85); color: #fff; border-radius: 12px; padding: 7px 14px; font-size: .9rem; line-height: 1.4; text-align: center; pointer-events: none; transition: opacity .25s; }
     .say.off { opacity: 0; }
@@ -110,6 +115,10 @@
     </div>
     <div class="head">
       <h1><span class="en">Unnailed</span><span class="ja">くぎ抜きハウス</span></h1>
+      <div class="lang" role="group" aria-label="Difficulty">
+        <button type="button" data-hard="0" aria-pressed="true"><span class="en">Normal</span><span class="ja">ふつう</span></button>
+        <button type="button" data-hard="1" aria-pressed="false"><span class="en">Hard</span><span class="ja">むずかしい</span></button>
+      </div>
       <div class="stages" id="stages" role="group" aria-label="Stage"></div>
     </div>
 
@@ -120,6 +129,7 @@
         <p class="left" id="left"></p>
         <div class="say off" id="say" role="status"></div>
         <div class="zoom" id="zoom"><button type="button" data-z="0.85" aria-label="Zoom in">+</button><button type="button" data-z="1.18" aria-label="Zoom out">−</button></div>
+        <button type="button" class="xray" id="xray" aria-pressed="false"></button>
         <div class="end" id="end" hidden></div>
       </div>
       <div class="bench">
@@ -139,6 +149,8 @@
         <li><span class="en">With no matching sheet, it waits in the spare tray. If the tray is full and nothing matches, you are stuck.</span><span class="ja">合うシートがない釘は、下の仮置き場に入ります。仮置き場が埋まり、シートに合う釘もなくなると失敗です。</span></li>
         <li><span class="en">A board falls once all its nails are out. Nails under another board must wait.</span><span class="ja">釘が全部抜けた板は外れます。別の板の下にある釘は、上の板を外すまで抜けません。</span></li>
         <li><span class="en">Take the roof off and look inside: walls and furniture have nails in there too.</span><span class="ja">屋根を外すと、家の中の釘にも手が届きます。壁の内側や家具も探してみましょう。</span></li>
+        <li><span class="en">“See through” shows the nails under the boards, so you can plan ahead. It works three times per stage, each time until you pull a nail.</span><span class="ja">「透視」で板の下の釘が見えるので、先の手順を考えられます。1ステージに3回まで、次の釘を抜くまで続きます。</span></li>
+        <li><span class="en">Hard uses the same houses, but only one sheet is open at a time, the spare tray has four holes, and the colours you need are buried deep.</span><span class="ja">「むずかしい」は、同じ家のままシートが1枚、仮置き場が4本になり、必要な色の釘が奥のほうに隠れています。</span></li>
       </ul>
       <p class="note"><span class="en">Every stage can be solved. Drawn in 3D with three.js.</span><span class="ja">どのステージも必ず解けます。3D表示には three.js を使っています。</span></p>
     </div>
@@ -154,14 +166,18 @@
     //   sheets  sheets open at the same time (fewer = harder)
     //   slots   holes in the spare tray (fewer = harder)
     //   ahead   0 to 1: how often the built-in solution pulls a nail before its sheet is open (higher = harder)
+    //   deep    most nails the built-in solution leaves waiting in the tray (default slots - 1; higher = less slack)
+    //   dig     true: the colours needed now lie deep in the house, the easy nails belong to later sheets
+    //   hard    whatever changes in Hard mode; the rest is shared
     //   seed    picks one colouring; every colouring is checked to be solvable when the stage loads
     const LEVELS = [
-      { build: dogHouse, en: 'Doghouse', ja: '犬小屋', colors: 4, sheets: 2, slots: 5, ahead: .3, seed: 18 },
-      { build: cottage, en: 'House', ja: '一軒家', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 27 },
-      { build: twoStorey, en: 'Two floors', ja: '二階建て', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26 },
-      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26 }
+      { build: dogHouse, en: 'Doghouse', ja: '犬小屋', colors: 4, sheets: 2, slots: 5, ahead: .3, seed: 18, hard: { colors: 5, sheets: 1, slots: 4, deep: 4, ahead: .7, dig: true, seed: 47 } },
+      { build: cottage, en: 'House', ja: '一軒家', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 27, hard: { sheets: 1, slots: 4, deep: 4, ahead: .7, dig: true, seed: 226 } },
+      { build: twoStorey, en: 'Two floors', ja: '二階建て', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26, hard: { sheets: 1, slots: 4, deep: 4, ahead: .7, dig: true, seed: 273 } },
+      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26, hard: { sheets: 1, slots: 4, deep: 3, ahead: .7, dig: true, seed: 63 } }
     ];
     const PER = 3; // nails per sheet
+    const PEEKS = 3; // uses of see-through per stage
 
     const COLORS = ['#e8483a', '#f0ae1e', '#2fa66a', '#2f7de6', '#8d5ce8', '#ea62a8'];
     const MARKS = [
@@ -585,15 +601,26 @@
         // Shuffle; prefer an order where neighbouring sheets differ in colour.
         for (let t = 0; t < 60 && (!t || queue.some((c, i) => c === queue[i + 1])); t++)
           for (let i = M - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [queue[i], queue[j]] = [queue[j], queue[i]]; }
+        // Everything that has to go before nail i can be pulled, and i itself.
+        const path = i => { const set = new Set([i]); for (const j of set) for (const b of nails[j].over) nails.forEach((n, k) => { if (n.bi === b) set.add(k); }); return set; };
+        let goal = null;
         const room = Array(M).fill(PER), color = Array(N), order = [], gone = nails.map(() => false), left = boards.map(b => b.nails.length);
         let act = [...Array(Math.min(lv.sheets, M)).keys()], next = act.length;
         for (let step = 0; step < N; step++) {
-          const can = nails.map((n, i) => i).filter(i => open({ gone, left }, i));
+          let can = nails.map((n, i) => i).filter(i => open({ gone, left }, i));
+          if (lv.dig) {
+            // Head for one buried nail at a time and leave the rest standing.
+            if (!goal || !can.some(i => goal.has(i))) {
+              const deep = nails.map((n, i) => i).filter(i => !gone[i] && !can.includes(i));
+              goal = deep.length ? path(deep[r() * deep.length | 0]) : null;
+            }
+            if (goal) can = can.filter(i => goal.has(i));
+          }
           const i = can[r() * can.length | 0];
           let early = 0;
           for (let k = next; k < M; k++) early += PER - room[k];
           const later = [next, next + 1, next + 2].filter(k => k < M && room[k]);
-          const from = later.length && early < lv.slots - 1 && r() < lv.ahead ? later : act;
+          const from = later.length && early < (lv.deep ?? lv.slots - 1) && r() < lv.ahead ? later : act;
           const k = from[r() * from.length | 0];
           room[k]--; color[i] = queue[k]; order.push(i); gone[i] = true; left[nails[i].bi]--;
           let f;
@@ -605,10 +632,10 @@
     }
 
     // ---------- stage ----------
-    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false, told = false; // told: the "look inside" hint has been shown
+    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false, hard = false, told = false; // told: the "look inside" hint has been shown
     function dispose(o) { o.traverse(m => { if (m.isMesh && ![headGeo, rodGeo, faceGeo, BALL, CUBE, CONE].includes(m.geometry)) m.geometry.dispose(); }); }
     function load(no) {
-      stageNo = no; level = LEVELS[no]; run++; told = false;
+      stageNo = no; level = { ...LEVELS[no], ...(hard ? LEVELS[no].hard : {}) }; run++; told = false;
       tweens.length = 0;
       dispose(world); world.clear();
       house = level.build();
@@ -644,6 +671,7 @@
       sun.position.set(5, 9, 7);
       moves = [];
       reset();
+      peeks = PEEKS; setXray(false);
       fit();
       document.querySelectorAll('[data-stage]').forEach(x => x.setAttribute('aria-pressed', x.dataset.stage == no));
       say('Drag to turn. Tap a nail to pull it.', 'ドラッグで回転、釘をタップで抜けます');
@@ -657,7 +685,7 @@
       moves.forEach(i => pull(state, i, puzzle));
       boards.forEach((b, k) => { b.g.visible = state.left[k] > 0; b.g.position.copy(b.home.p); b.g.quaternion.copy(b.home.q); b.g.scale.setScalar(1); b.mat.color.copy(b.old); });
       nails.forEach((n, i) => { n.g.visible = !state.gone[i]; n.g.position.set(n.x, n.y, n.z); n.g.rotation.z = 0; });
-      $('end').hidden = true; $('zoom').hidden = false;
+      $('end').hidden = true; $('zoom').hidden = $('xray').hidden = false;
       drawTray(); status(); dirty = true;
     }
 
@@ -711,6 +739,23 @@
       }
     }
 
+    // ---------- see-through ----------
+    // One use lasts until the next nail is pulled, or until it is switched off.
+    let xray = false, peeks = PEEKS;
+    function setXray(on) {
+      xray = on; dirty = true;
+      $('xray').setAttribute('aria-pressed', on); $('xray').disabled = !on && !peeks;
+      $('xray').innerHTML = T(`See through <b>${peeks}</b>`, `透視 <b>あと${peeks}回</b>`);
+      const hide = m => { m.transparent = on; m.opacity = on ? .3 : 1; m.depthWrite = !on; m.needsUpdate = true; };
+      nails.forEach(n => { n.g.children[0].castShadow = !on; });
+      for (const b of boards) {
+        hide(b.mat);
+        b.parts.forEach(m => { m.castShadow = !on; });
+        b.g.children.forEach(c => { if (!b.parts.includes(c) && !b.nails.some(n => n.g === c)) c.traverse(m => { if (m.isMesh) { hide(m.material); m.castShadow = !on; } }); });
+      }
+    }
+    $('xray').addEventListener('click', () => { if (!xray && peeks) { peeks--; setXray(true); } else setXray(false); });
+
     // ---------- playing ----------
     let sayTimer;
     function say(en, ja, stay) {
@@ -731,13 +776,15 @@
     function tap(x, y) {
       if (ended) return;
       world.updateMatrixWorld(true);
-      let best = -1, bd = 30, at;
+      let best = -1, bd = 30, at, deep = -1, dd = 30;
       nails.forEach((n, i) => {
         if (state.gone[i]) return;
         const s = onScreen(n), d = Math.hypot(s.x - x, s.y - y);
         if (d < bd && canSee(s.p)) { best = i; bd = d; at = s; }
+        if (xray && d < dd && !open(state, i)) { deep = i; dd = d; }
       });
       if (best >= 0) take(best, at);
+      else if (deep >= 0) take(deep); // only shows what covers it
     }
     function take(i, at) {
       const n = nails[i];
@@ -749,6 +796,7 @@
       const ev = pull(state, i, puzzle);
       if (!ev) { wobble(n.b); return say('The spare tray is full. Pull a nail that matches a sheet.', '仮置き場がいっぱいです。シートと同じ色の釘を抜きましょう'); }
       moves.push(i); status();
+      if (xray) setXray(false);
       const id = run;
       tween(calm ? 1 : 200, u => { n.g.position.z = n.z + n.s * u * .55; n.g.rotation.z = -u * 5; }, () => { n.g.visible = false; });
       if (!state.left[n.bi]) drop(n.b);
@@ -793,7 +841,8 @@
         endCard(T('Stuck!', '手詰まりです'), T('The spare tray is full and no nail matches a sheet.', '仮置き場が埋まり、シートに合う釘がありません。'), [['undo', T('Undo', '1手戻す'), 1], ['again', T('Restart', '最初から')]]);
         return;
       }
-      try { const d = JSON.parse(localStorage.getItem('unnailed-clear') || '[]'); if (!d.includes(stageNo)) localStorage.setItem('unnailed-clear', JSON.stringify([...d, stageNo])); } catch (e) {}
+      const d = cleared();
+      if (!d.includes(stageNo)) try { localStorage.setItem(saveKey(), JSON.stringify([...d, stageNo])); } catch (e) {}
       drawStages(); status();
       await wait(calm ? 0 : 900);
       if (id !== run) return;
@@ -814,17 +863,18 @@
       await wait(calm ? 0 : boards.length * 90 + 700);
       if (id !== run) return;
       const more = stageNo + 1 < LEVELS.length;
-      endCard(T('Good as new!', 'リフォーム完了！'), T(`All ${nails.length} nails sorted.`, `${nails.length}本の釘をすべて仕分けました。`), more ? [['nextStage', T('Next stage', '次のステージへ'), 1], ['again', T('Play again', 'もう一度')]] : [['again', T('Play again', 'もう一度'), 1]]);
+      endCard(T('Good as new!', 'リフォーム完了！'), T(`All ${nails.length} nails sorted.`, `${nails.length}本の釘をすべて仕分けました。`), more ? [['nextStage', T('Next stage', '次のステージへ'), 1], ['again', T('Play again', 'もう一度')]] : hard ? [['again', T('Play again', 'もう一度'), 1]] : [['goHard', T('Try Hard', 'むずかしいに挑戦'), 1], ['again', T('Play again', 'もう一度')]]);
     }
     function endCard(h, p, btns) {
-      $('say').classList.add('off'); $('zoom').hidden = true;
+      $('say').classList.add('off'); $('zoom').hidden = $('xray').hidden = true; setXray(false);
       $('end').innerHTML = `<h2>${h}</h2><p>${p}</p>` + btns.map(([a, l, m]) => `<button type="button" data-act="${a}" class="${m ? 'main' : ''}">${l}</button>`).join('');
       $('end').hidden = false;
     }
     const acts = {
       undo() { if (moves.length && ended !== 'won') { moves.pop(); reset(); } },
-      again() { moves = []; reset(); },
-      nextStage() { load(stageNo + 1); }
+      again() { moves = []; peeks = PEEKS; reset(); setXray(false); },
+      nextStage() { load(stageNo + 1); },
+      goHard() { hard = true; load(0); drawStages(); }
     };
 
     // ---------- camera, input, drawing ----------
@@ -890,6 +940,7 @@
       if (!b) return;
       if (b.dataset.z) setZoom(+b.dataset.z);
       if (b.dataset.stage) load(+b.dataset.stage);
+      if (b.dataset.hard && !!+b.dataset.hard !== hard) { hard = !hard; load(stageNo); drawStages(); }
       if (b.dataset.act) acts[b.dataset.act]();
       if (b.dataset.setLang) { try { localStorage.setItem('lang', b.dataset.setLang); } catch (err) {} setLang(b.dataset.setLang); }
     });
@@ -899,10 +950,14 @@
       document.documentElement.setAttribute('data-lang', l); document.documentElement.lang = l;
       document.querySelectorAll('[data-set-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setLang === l));
     }
+    const saveKey = () => hard ? 'unnailed-clear-hard' : 'unnailed-clear';
+    function cleared() {
+      try { const d = JSON.parse(localStorage.getItem(saveKey()) || '[]'); return Array.isArray(d) ? d : []; } catch (e) { return []; }
+    }
     function drawStages() {
-      let done = [];
-      try { done = JSON.parse(localStorage.getItem('unnailed-clear') || '[]'); } catch (e) {}
-      $('stages').innerHTML = LEVELS.map((l, i) => `<button type="button" data-stage="${i}" aria-pressed="${i === stageNo}">${T(l.en, l.ja)}${done.includes?.(i) ? '<i aria-label="cleared">✓</i>' : ''}</button>`).join('');
+      const done = cleared();
+      document.querySelectorAll('[data-hard]').forEach(b => b.setAttribute('aria-pressed', !!+b.dataset.hard === hard));
+      $('stages').innerHTML = LEVELS.map((l, i) => `<button type="button" data-stage="${i}" aria-pressed="${i === stageNo}">${T(l.en, l.ja)}${done.includes(i) ? '<i aria-label="cleared">✓</i>' : ''}</button>`).join('');
     }
     setLang(document.documentElement.getAttribute('data-lang'));
     drawStages();
