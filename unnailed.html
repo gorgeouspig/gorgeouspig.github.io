@@ -138,6 +138,7 @@
         <li><span class="en">A nail goes to the sheet of its colour. Three nails fill a sheet and the next one arrives.</span><span class="ja">釘は同じ色のシートに入ります。3本で満杯になり、次のシートが来ます。</span></li>
         <li><span class="en">With no matching sheet, it waits in the spare tray. If the tray is full and nothing matches, you are stuck.</span><span class="ja">合うシートがない釘は、下の仮置き場に入ります。仮置き場が埋まり、シートに合う釘もなくなると失敗です。</span></li>
         <li><span class="en">A board falls once all its nails are out. Nails under another board must wait.</span><span class="ja">釘が全部抜けた板は外れます。別の板の下にある釘は、上の板を外すまで抜けません。</span></li>
+        <li><span class="en">Take the roof off and look inside: walls and furniture have nails in there too.</span><span class="ja">屋根を外すと、家の中の釘にも手が届きます。壁の内側や家具も探してみましょう。</span></li>
       </ul>
       <p class="note"><span class="en">Every stage can be solved. Drawn in 3D with three.js.</span><span class="ja">どのステージも必ず解けます。3D表示には three.js を使っています。</span></p>
     </div>
@@ -155,10 +156,10 @@
     //   ahead   0 to 1: how often the built-in solution pulls a nail before its sheet is open (higher = harder)
     //   seed    picks one colouring; every colouring is checked to be solvable when the stage loads
     const LEVELS = [
-      { build: dogHouse, en: 'Doghouse', ja: '犬小屋', colors: 4, sheets: 2, slots: 5, ahead: .3, seed: 14 },
-      { build: cottage, en: 'House', ja: '一軒家', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 3 },
-      { build: twoStorey, en: 'Two floors', ja: '二階建て', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 21 },
-      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 18 }
+      { build: dogHouse, en: 'Doghouse', ja: '犬小屋', colors: 4, sheets: 2, slots: 5, ahead: .3, seed: 18 },
+      { build: cottage, en: 'House', ja: '一軒家', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 27 },
+      { build: twoStorey, en: 'Two floors', ja: '二階建て', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26 },
+      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26 }
     ];
     const PER = 3; // nails per sheet
 
@@ -177,7 +178,9 @@
 
     // ---------- houses ----------
     // A board lies in its own frame: x right, y up, z out of the face. p = position, ry / rx = turn / tilt in degrees.
-    // `on` places a board on another one, at [x, y] of that board. Nails are [x, y] on the outer face.
+    // `on` places a board on another one, at [x, y] of that board. Nails are [x, y] on the outer face,
+    // or [x, y, 1] on the inner face. `room: true` marks a board inside the house. Both kinds can be pulled
+    // as soon as whatever is straight above them (roof, upper floor) is gone, even if the walls still stand.
     // `lips` are extra boxes [x, y, z, width, height, depth] that belong to the board, and can cover nails too.
     // `deco` draws things that come off with the board but never cover a nail.
     function shell(W, H, R, D, paint) {
@@ -203,8 +206,8 @@
       const roofNails = [-1.25, 1.25].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
       b.front.hole = [0, .1, 1.1, 1.25, 1];
       b.front.nails = [[-.65, 2.27], [.65, 2.27], [0, 1.74], [-1.1, .4], [1.1, .4]];
-      b.back.nails = [[-.65, 2.27], [.65, 2.27], [-1.1, .4], [1.1, .4], [0, 1.2]];
-      b.right.nails = b.left.nails = [[-1.1, 1.52], [1.1, 1.52], [0, .45]];
+      b.back.nails = [[-.65, 2.27], [.65, 2.27], [-1.1, .4], [1.1, .4], [0, 1.2], [.6, 1.5, 1]];
+      b.right.nails = b.left.nails = [[-1.1, 1.52], [1.1, 1.52], [0, .45], [0, 1.3, 1]];
       b.roofR.nails = b.roofL.nails = roofNails;
       b.ridge.nails = [[-1, 0], [1, 0]];
       b.sign = { on: 'front', at: [0, 1.76], w: 1.6, h: .46, paint: '#5aa9c4', nails: [[-.58, 0], [.58, 0]] };
@@ -215,10 +218,11 @@
       const { L, Z, ...b } = shell(4.6, 2.3, 1.5, 3.8, { wall: '#f3dfb5', roof: '#3f7f8c', trim: '#f7f0df' });
       const roofNails = [-1.7, 1.7].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
       b.front.holes = [[0, .1, .9, 1.55], [-1.5, 1, .7, .7], [1.5, 1, .7, .7]];
-      b.front.nails = [[-1.07, 2.82], [1.07, 2.82], [0, 1.86], [-1.5, 1.9], [1.5, 1.9], [-1.95, .32], [1.95, .32]];
-      b.back.nails = [[-1.07, 2.82], [1.07, 2.82], [-1.9, .4], [1.9, .4], [0, 1.4]];
+      b.front.nails = [[-1.07, 2.82], [1.07, 2.82], [0, 1.86], [-1.5, 1.9], [1.5, 1.9], [.8, 2.05, 1]];
+      b.back.nails = [[-1.07, 2.82], [1.07, 2.82], [-1.9, .4], [1.9, .4], [0, 1.4], [1.3, 1.5, 1]];
       b.right.hole = b.left.hole = [0, .85, .8, .7];
-      b.right.nails = b.left.nails = [[-1.45, 1.92], [1.45, 1.92], [0, 1.75], [0, .36]];
+      b.right.nails = [[-1.45, 1.92], [1.45, 1.92], [0, 1.75], [0, .36], [-1.05, 1.35, 1]];
+      b.left.nails = [[-1.45, 1.92], [1.45, 1.92], [0, 1.75], [1.05, 1.35, 1]];
       b.roofL.nails = roofNails;
       b.roofR.nails = [...roofNails, [.6, .17]];
       b.ridge.nails = [[-1.7, 0], [0, 0], [1.7, 0]];
@@ -233,8 +237,9 @@
       b.flowers = { on: 'right', at: [0, .36], w: 1.7, h: .42, t: .34, paint: '#a5714a', nails: [[-.58, 0], [.58, 0]] };
       b.plankA = { junk: true, on: 'back', at: [0, 1.4], rz: 24, w: 2.9, h: .46, paint: '#c79a68', nails: [[-1.15, 0], [0, 0], [1.15, 0]] };
       b.plankB = { junk: true, on: 'plankA', at: [0, 0], rz: -48, w: 2.9, h: .46, paint: '#c79a68', nails: [[-1.15, 0], [1.15, 0]] };
-      b.inner = { pts: [[-2.05, 0], [2.05, 0], [2.05, 2.2], [-2.05, 2.2]], p: [0, 0, -.5], paint: '#d98f7a', nails: [[-1.75, 1.6], [1.75, 1.2], [.9, 1.5], [-.5, 1.8]] };
-      b.picture = { on: 'inner', at: [.9, 1.5], w: 1.2, h: .8, paint: '#7ab3d4', nails: [[-.35, 0], [.35, 0]] };
+      b.table = { room: true, w: 1, h: .74, t: .08, p: [1.15, .56, .7], rx: -90, paint: '#a5714a', nails: [[-.27, -.1], [.27, -.1]], deco: g => tabletop(g, .32, .44, ['#ef8f4d']) };
+      b.inner = { room: true, pts: [[-2.05, 0], [2.05, 0], [2.05, 2.2], [-2.05, 2.2]], p: [0, 0, -.5], paint: '#d98f7a', nails: [[-1.75, 1.6], [1.75, 1.2], [.9, 1.5], [-.5, 1.8]] };
+      b.picture = { room: true, on: 'inner', at: [.9, 1.5], w: 1.2, h: .8, paint: '#7ab3d4', nails: [[-.35, 0], [.35, 0]] };
       return { boards: b, base: [5.1, 4.5], inside: room, size: 6.3, mid: 1.9 };
     }
 
@@ -246,26 +251,28 @@
       const ledge = w => [[0, .1, -.25, w, .18, .5]], b = {};
       const flat = (w, d) => [[-w / 2, 0], [w / 2, 0], [w / 2, 2.3], [-w / 2, 2.3]];
       const low = '#8fb7c9', shut = '#d9803f', plank = '#c79a68', side = 1.4;
-      b.front1 = { pts: flat(4.4), p: [0, 0, 1.8], paint: low, holes: [[-1.1, .1, .9, 1.3], [1, .7, 1, .6]], nails: [[-1.9, 2.08], [1.9, 2.08], [-1.1, 1.6], [1, 1.5], [1.95, .35]] };
-      b.back1 = { pts: flat(4.4), p: [0, 0, -1.8], ry: 180, paint: low, nails: [[-1.5, 2.08], [1.5, 2.08], [-1.7, .4], [1.7, .4], [0, 1.1]] };
-      b.right1 = { pts: flat(3.6), p: [2.04, 0, 0], ry: 90, paint: low, nails: [[-side, 2.08], [side, 2.08], [-.9, .9], [.9, .5]] };
-      b.left1 = { pts: flat(3.6), p: [-2.04, 0, 0], ry: -90, paint: low, nails: [[-side, 2.08], [side, 2.08], [0, .45]] };
-      b.inner1 = { pts: [[-2, 0], [2, 0], [2, 2.1], [-2, 2.1]], p: [0, 0, -.5], paint: '#e3b86a', nails: [[-1.5, 1.7], [1.5, 1.7]] };
+      b.front1 = { pts: flat(4.4), p: [0, 0, 1.8], paint: low, holes: [[-1.1, .1, .9, 1.3], [1, .7, 1, .6]], nails: [[-1.9, 2.08], [1.9, 2.08], [-1.1, 1.6], [1, 1.5]] };
+      b.back1 = { pts: flat(4.4), p: [0, 0, -1.8], ry: 180, paint: low, nails: [[-1.5, 2.08], [1.5, 2.08], [0, .6]] };
+      b.right1 = { pts: flat(3.6), p: [2.04, 0, 0], ry: 90, paint: low, nails: [[-side, 2.08], [side, 2.08], [-.9, .9], [.9, .5], [-.3, 1.35, 1]] };
+      b.left1 = { pts: flat(3.6), p: [-2.04, 0, 0], ry: -90, paint: low, nails: [[-side, 2.08], [side, 2.08], [0, .45], [.7, 1.5, 1]] };
+      b.table = { room: true, w: 1.3, h: .8, t: .08, p: [.9, .58, .7], rx: -90, paint: '#a5714a', nails: [[-.35, -.1], [.35, -.1]], deco: g => tabletop(g, .5, .46, ['#d95d4a', '#f0c05a']) };
+      b.inner1 = { room: true, pts: [[-2, 0], [2, 0], [2, 2.1], [-2, 2.1]], p: [0, 0, -.5], paint: '#e3b86a', nails: [[-1.5, 1.7], [1.5, 1.7]] };
       b.slab = {
-        w: 4.7, h: 4.22, p: [0, 2.31, 0], rx: -90, paint: '#a5714a', nails: [[.9, -1.42], [-.9, 1.42], [1.66, .3], [-1.66, -.3], [.3, .7]],
+        w: 4.7, h: 4.22, p: [0, 2.31, 0], rx: -90, paint: '#a5714a', nails: [[.9, -1.42], [-.9, 1.42], [1.66, .3], [-1.66, -.3], [.3, .7], [.95, -.75]],
         lips: [[0, 2.06, -.21, 4.7, .1, .42], [0, -2.06, -.21, 4.7, .1, .42], [2.3, 0, -.21, .1, 4.22, .42], [-2.3, 0, -.21, .1, 4.22, .42]],
         deco: bedroom
       };
       Object.assign(b, { front2: up.front, back2: up.back, right2: up.right, left2: up.left, roofR: up.roofR, roofL: up.roofL, ridge: up.ridge });
       b.front2.hole = [0, .75, 1.4, .75];
-      b.front2.nails = [[-.97, 2.31], [.97, 2.31], [0, 1.72], [0, .24], [-1.7, .5], [1.7, .5]];
-      b.back2.nails = [[-.97, 2.31], [.97, 2.31], [-1.5, .5], [1.5, .5]];
-      b.right2.nails = [[-1.2, 1.52], [1.2, 1.52], [-.9, .6]];
+      b.front2.nails = [[-.97, 2.31], [.97, 2.31], [0, 1.72], [0, .24]];
+      b.back2.nails = [[-.97, 2.31], [.97, 2.31], [0, .5], [.9, 1.3, 1]];
+      b.right2.nails = [[-1.2, 1.52], [1.2, 1.52], [-.9, .6], [-.5, 1.2, 1]];
       b.left2.hole = [0, .5, .8, .55];
-      b.left2.nails = [[-1.2, 1.52], [1.2, 1.52], [0, 1.27]];
+      b.left2.nails = [[-1.2, 1.52], [1.2, 1.52], [0, 1.27], [.9, 1.15, 1]];
       b.front2.lips = b.back2.lips = ledge(3);
       b.right2.lips = b.left2.lips = ledge(2.2);
-      b.inner2 = { pts: [[-1.8, 0], [1.8, 0], [1.8, 1.7], [-1.8, 1.7]], p: [0, Y, -.5], paint: '#b9a3d0', lips: [[0, .1, -.2, 3, .18, .4]], nails: [[-1.4, 1.35], [-.3, 1.42], [1.22, 1.2]] };
+      b.trunk = { room: true, w: .95, h: .5, t: .42, p: [.95, Y, .75], rx: -90, paint: '#6fa287', nails: [[0, 0]] };
+      b.inner2 = { room: true, pts: [[-1.8, 0], [1.8, 0], [1.8, 1.7], [-1.8, 1.7]], p: [0, Y, -.5], paint: '#b9a3d0', lips: [[0, .1, -.2, 3, .18, .4]], nails: [[-1.4, 1.35], [-.3, 1.42], [1.22, 1.2]] };
       const roofNails = [-1.5, 1.5].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
       b.roofL.nails = roofNails;
       b.roofR.nails = [...roofNails, [.9, .12]];
@@ -280,7 +287,7 @@
       b.box = { on: 'front2', at: [0, .24], w: 1.8, h: .38, t: .34, paint: plank, nails: [[-.6, 0], [.6, 0]], deco: blooms };
       b.shutL = { on: 'left2', at: [0, .85], w: 1.2, h: 1.2, paint: shut, nails: [[-.3, .3], [.3, -.3]] };
       b.trellis = { p: [2.37, 2, .9], ry: 90, w: .75, h: 3.2, paint: '#6f9a55', nails: [[0, 1.2], [0, 0], [0, -1.2]], deco: ivy };
-      b.picture = { on: 'inner2', at: [1.22, 1.2], w: .95, h: .62, paint: '#7ab3d4', nails: [[-.25, 0], [.25, 0]] };
+      b.picture = { room: true, on: 'inner2', at: [1.22, 1.2], w: .95, h: .62, paint: '#7ab3d4', nails: [[-.25, 0], [.25, 0]] };
       return { boards: b, base: [5.1, 4.5], inside: kitchen, size: 6.7, mid: 2.75 };
     }
     // Towers hold the ends of the outer walls, the outer walls hide the low nails of the keep.
@@ -307,14 +314,15 @@
       b.bar = { on: 'gate', at: [0, 0], w: 2.1, h: .42, paint: '#c79a68', nails: [[-.7, 0], [.7, 0]] };
       Object.assign(b, { kfront: keep.front, kback: keep.back, kright: keep.right, kleft: keep.left, roofR: keep.roofR, roofL: keep.roofL, ridge: keep.ridge });
       b.kfront.hole = [0, .1, .9, 1.15, 1];
-      b.kfront.nails = [[-.44, 2.97], [.44, 2.97], [0, 1.8], [-.9, .6], [.9, .6]];
+      b.kfront.nails = [[-.44, 2.97], [.44, 2.97], [0, 2], [-.9, .6], [.9, .6], [.62, 2.1, 1]];
       b.kback.nails = [[-.44, 2.97], [.44, 2.97], [-.8, .6], [.8, .6]];
-      b.kright.nails = b.kleft.nails = [[-.7, 2.12], [.7, 2.12], [0, .6]];
+      b.kright.nails = b.kleft.nails = [[-.7, 2.12], [.7, 2.12], [0, 1.6, 1]];
       b.roofR.nails = b.roofL.nails = [-1, 1].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
       b.ridge.nails = [[-.7, 0], [.7, 0]];
-      b.banner = { on: 'kfront', at: [0, 1.95], pts: [[-.4, .55], [-.4, -.55], [0, -.35], [.4, -.55], [.4, .55]], paint: '#d95d4a', nails: [[0, .3], [0, -.1]] };
-      b.inner = { pts: [[-1.05, 0], [1.05, 0], [1.05, 2.3], [-1.05, 2.3]], p: [0, 0, -.7], paint: '#7d6bb0', nails: [[-.82, 2.05], [.82, 2.05], [0, 1.75]] };
-      b.tapestry = { on: 'inner', at: [0, 1.75], w: 1, h: .75, paint: '#e7c35a', nails: [[-.24, .1], [.24, .1]] };
+      b.banner = { on: 'kfront', at: [0, 2.09], pts: [[-.4, .55], [-.4, -.55], [0, -.35], [.4, -.55], [.4, .55]], paint: '#d95d4a', nails: [[0, .33], [0, -.04]] };
+      b.lid = { room: true, w: .56, h: .72, t: .12, p: [.72, 1.2, .5], rx: -90, paint: '#c8553d', nails: [[0, .18], [0, -.18]] };
+      b.inner = { room: true, pts: [[-1.05, 0], [1.05, 0], [1.05, 2.3], [-1.05, 2.3]], p: [0, 0, -.7], paint: '#7d6bb0', nails: [[-.82, 2.05], [.82, 2.05], [0, 1.75]] };
+      b.tapestry = { room: true, on: 'inner', at: [0, 1.75], w: 1, h: .75, paint: '#e7c35a', nails: [[-.24, .1], [.24, .1]] };
       return { boards: b, base: [6.2, 6.2], inside: throne, size: 7.3, mid: 1.55 };
     }
 
@@ -408,9 +416,7 @@
       solid(g, CUBE, '#c95f4a', -.2, .17, .85, 2.6, .03, 1.4);
       solid(g, CUBE, '#4f7fa8', -1, .4, 0, 1.7, .4, .75);
       solid(g, CUBE, '#4f7fa8', -1, .75, -.24, 1.7, .6, .22);
-      solid(g, CUBE, '#a5714a', 1.2, .6, .6, .9, .08, .7);
-      for (const s of [-1, 1]) solid(g, CUBE, '#8a5a33', 1.2 + s * .35, .36, .6, .08, .44, .5);
-      solid(g, BALL, '#ef8f4d', 1.2, .76, .6, .14, .14, .14);
+      mouse(g, 1.15, .7);
       solid(g, CUBE, '#8a5a33', 0, .55, -1.35, 1.9, .8, .5);
       cat(g, -.95, .6, .12);
     }
@@ -427,12 +433,21 @@
     }
     function kitchen(g) {
       solid(g, CUBE, '#d9b98c', 0, .13, 0, 4, .06, 3.4);
-      solid(g, CUBE, '#a5714a', .9, .62, .7, 1.3, .08, .8);
-      for (const s of [-1, 1]) solid(g, CUBE, '#8a5a33', .9 + s * .5, .37, .7, .08, .46, .6);
-      solid(g, BALL, '#d95d4a', .7, .76, .7, .13, .13, .13);
-      solid(g, BALL, '#f0c05a', 1.05, .76, .8, .13, .13, .13);
+      mouse(g, .9, .7);
       solid(g, CUBE, '#f3efe6', -.5, .5, -1.25, 2.4, .75, .6);
       dog(g, -1.05, .6);
+    }
+    // Legs and fruit of a table board (z is up in its frame).
+    function tabletop(g, x, legs, fruit) {
+      for (const s of [-1, 1]) solid(g, CUBE, '#8a5a33', s * x, 0, -legs / 2, .08, .5, legs);
+      fruit.forEach((c, i) => solid(g, BALL, c, (i - (fruit.length - 1) / 2) * .3, .22, .2, .12, .12, .12));
+    }
+    // Hides under the table.
+    function mouse(g, x, z) {
+      solid(g, BALL, '#a9a6a8', x, .26, z, .2, .12, .12);
+      solid(g, BALL, '#a9a6a8', x - .19, .29, z, .1, .09, .09);
+      for (const s of [-1, 1]) solid(g, BALL, '#ea9aa4', x - .15, .38, z + s * .08, .03, .06, .06);
+      solid(g, CONE, '#f0c05a', x - .42, .24, z, .12, .14, .1);
     }
     // On the slab: its frame has z up, so stand the furniture up first.
     function bedroom(b) {
@@ -457,8 +472,8 @@
       solid(g, CUBE, '#e7c35a', 0, .75, -.36, .95, .6, .12);
       const c = cat(g, -.14, .6, -.02, '#f1ece2');
       solid(c, new THREE.CylinderGeometry(1, .8, 1, 8), '#f0ae1e', .36, .58, .08, .11, .12, .11);
-      solid(g, CUBE, '#8a5a33', .8, .25, .55, .45, .3, .6);
-      for (let i = 0; i < 6; i++) solid(g, BALL, '#f0ae1e', .68 + i % 3 * .12, .42, .4 + (i >> 1) * .14, .08, .06, .08);
+      solid(g, CUBE, '#8a5a33', .72, .6, .5, .46, 1, .62);
+      for (let i = 0; i < 6; i++) solid(g, BALL, '#f0ae1e', .6 + i % 3 * .12, 1.11, .35 + i % 2 * .3, .08, .06, .08);
     }
 
     const world = new THREE.Group(); scene.add(world);
@@ -508,12 +523,22 @@
       boards.forEach(b => { b.mat.side = THREE.DoubleSide; });
       world.updateMatrixWorld(true);
       for (const n of nails) {
-        const dir = V(0, 0, 1).transformDirection(n.b.g.matrixWorld), over = new Set();
+        const dir = V(0, 0, n.s).transformDirection(n.b.g.matrixWorld), over = new Set(), gap = {};
         for (const [x, y] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]]) {
-          ray.set(n.b.g.localToWorld(V(n.x + x * NR, n.y + y * NR, n.b.t + .002)), dir);
-          for (const h of ray.intersectObjects(meshes, false)) if (h.object.userData.b !== n.b) over.add(boards.indexOf(h.object.userData.b));
+          ray.set(n.b.g.localToWorld(V(n.x + x * NR, n.y + y * NR, n.z + n.s * .002)), dir);
+          for (const h of ray.intersectObjects(meshes, false)) if (h.object.userData.b !== n.b) {
+            const k = boards.indexOf(h.object.userData.b);
+            over.add(k); gap[k] = Math.min(gap[k] ?? 99, h.distance);
+          }
         }
-        n.over = [...over];
+        if (n.room) {
+          // Only what lies close over the head, or straight above it, keeps an indoor nail shut.
+          const near = [...over].filter(k => gap[k] < .5), at = n.b.g.localToWorld(V(n.x, n.y, n.z + n.s * .12));
+          ray.set(at, V(0, 1, 0));
+          const up = [...new Set(ray.intersectObjects(meshes, false).map(h => h.object.userData.b).filter(b => b !== n.b).map(b => boards.indexOf(b)))];
+          n.above = up.filter(k => !boards[k].d.room);
+          n.over = [...new Set([...near, ...up])];
+        } else n.over = [...over];
       }
       boards.forEach(b => { b.mat.side = THREE.FrontSide; });
     }
@@ -580,10 +605,10 @@
     }
 
     // ---------- stage ----------
-    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false;
+    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false, told = false; // told: the "look inside" hint has been shown
     function dispose(o) { o.traverse(m => { if (m.isMesh && ![headGeo, rodGeo, faceGeo, BALL, CUBE, CONE].includes(m.geometry)) m.geometry.dispose(); }); }
     function load(no) {
-      stageNo = no; level = LEVELS[no]; run++;
+      stageNo = no; level = LEVELS[no]; run++; told = false;
       tweens.length = 0;
       dispose(world); world.clear();
       house = level.build();
@@ -600,7 +625,8 @@
       for (const [id, d] of Object.entries(house.boards)) {
         const b = makeBoard(id, d);
         boards.push(b); world.add(b.g);
-        for (const [x, y] of d.nails) { const n = { b, bi: boards.length - 1, x, y }; b.nails.push(n); nails.push(n); }
+        // s: which way the nail points out of the board; z: the face it sits on.
+        for (const [x, y, inner] of d.nails) { const n = { b, bi: boards.length - 1, x, y, z: inner ? 0 : b.t, s: inner ? -1 : 1, room: !!(inner || d.room) }; b.nails.push(n); nails.push(n); }
       }
       if (nails.length % PER) throw new Error(`${level.en}: ${nails.length} nails, not a multiple of ${PER}`);
       findCovers();
@@ -609,7 +635,9 @@
         n.g = new THREE.Group();
         const c = puzzle.color[i], h = new THREE.Mesh(headGeo, nailMat[c]);
         h.castShadow = true;
-        n.g.add(h, new THREE.Mesh(rodGeo, steel), new THREE.Mesh(faceGeo, faceMat[c]));
+        const rod = new THREE.Mesh(rodGeo, steel);
+        if (n.s < 0) { n.g.rotation.y = Math.PI; rod.scale.z = .35; } // must not poke out of the wall
+        n.g.add(h, rod, new THREE.Mesh(faceGeo, faceMat[c]));
         n.b.g.add(n.g);
       });
       yaw = .55; pitch = .38; zoom = 1; spin = 0;
@@ -628,7 +656,7 @@
       state = fresh(puzzle, level);
       moves.forEach(i => pull(state, i, puzzle));
       boards.forEach((b, k) => { b.g.visible = state.left[k] > 0; b.g.position.copy(b.home.p); b.g.quaternion.copy(b.home.q); b.g.scale.setScalar(1); b.mat.color.copy(b.old); });
-      nails.forEach((n, i) => { n.g.visible = !state.gone[i]; n.g.position.set(n.x, n.y, n.b.t); n.g.rotation.z = 0; });
+      nails.forEach((n, i) => { n.g.visible = !state.gone[i]; n.g.position.set(n.x, n.y, n.z); n.g.rotation.z = 0; });
       $('end').hidden = true; $('zoom').hidden = false;
       drawTray(); status(); dirty = true;
     }
@@ -691,7 +719,7 @@
       if (!stay) sayTimer = setTimeout(() => $('say').classList.add('off'), 3200);
     }
     function onScreen(n) {
-      const r = cv.getBoundingClientRect(), p = n.b.g.localToWorld(V(n.x, n.y, n.b.t + .06)), q = p.clone().project(cam);
+      const r = cv.getBoundingClientRect(), p = n.b.g.localToWorld(V(n.x, n.y, n.z + n.s * .06)), q = p.clone().project(cam);
       return { x: r.left + (q.x + 1) / 2 * r.width, y: r.top + (1 - q.y) / 2 * r.height, p };
     }
     function canSee(p) {
@@ -715,14 +743,17 @@
       const n = nails[i];
       if (!open(state, i)) {
         n.over.filter(k => state.left[k]).forEach(k => wobble(boards[k]));
+        if (n.above?.some(k => state.left[k])) return say('That nail is inside. Take off what is above it first.', '家の中の釘です。真上の屋根や床を外すと届きます');
         return say('Another board is in the way. Take that off first.', '別の板がかぶさっています。先にそちらを外しましょう');
       }
       const ev = pull(state, i, puzzle);
       if (!ev) { wobble(n.b); return say('The spare tray is full. Pull a nail that matches a sheet.', '仮置き場がいっぱいです。シートと同じ色の釘を抜きましょう'); }
       moves.push(i); status();
       const id = run;
-      tween(calm ? 1 : 200, u => { n.g.position.z = n.b.t + u * .55; n.g.rotation.z = -u * 5; }, () => { n.g.visible = false; });
+      tween(calm ? 1 : 200, u => { n.g.position.z = n.z + n.s * u * .55; n.g.rotation.z = -u * 5; }, () => { n.g.visible = false; });
       if (!state.left[n.bi]) drop(n.b);
+      // Said once per stage, when the first piece of roof opens the house.
+      if (!told && !state.left[n.bi] && nails.some((m, j) => !state.gone[j] && m.above?.includes(n.bi) && open(state, j))) { told = true; say('You can reach inside now. Look for nails in there!', '家の中に手が届くようになりました。中の釘も抜けます'); }
       if (won(state)) ended = 'won'; else if (stuck(state, puzzle)) ended = 'stuck';
       waiting++;
       busy = busy.then(() => wait(calm || waiting > 2 ? 0 : 120)).then(() => id === run && show(ev, at, id)).then(() => {
@@ -739,6 +770,12 @@
       setTimeout(() => { if (id !== run) b.shaking = false; }, 400);
     }
     function drop(b) {
+      // Things inside the house are lifted out, so they do not fall through the walls.
+      if (b.d.room) return tween(calm ? 1 : 800, u => {
+        const e = u * u;
+        b.g.position.copy(b.home.p); b.g.position.y += e * 5;
+        b.g.scale.setScalar(1 - Math.max(0, u - .5) * 1.9);
+      }, () => { b.g.visible = false; }, calm ? 0 : 180);
       const out = V(0, 0, 1).applyQuaternion(b.home.q), axis = V(out.z, 0, -out.x);
       if (axis.length() < .1) axis.set(1, 0, 0);
       axis.normalize();
