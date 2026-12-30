@@ -1,0 +1,880 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Unnailed</title>
+  <meta name="claude:search" content="Unnailed is a 3D puzzle game about taking a worn-out house apart. Turn the house around, pull coloured nails and sort them into sheets of the same colour, with a small tray for the rest. Boards fall away to show what is inside, and a cleared house is rebuilt with fresh paint. Similar to colour-sorting screw puzzles.">
+  <meta name="description" content="A 3D puzzle: pull coloured nails, sort them by colour, and take the old house apart.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%238ecbe0'/><path d='M16 5L28 15H25V27H7V15H4Z' fill='%23a5714a'/><circle cx='16' cy='18' r='5' fill='%23ef5a4c'/></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    (function () {
+      var l = null;
+      try { l = localStorage.getItem('lang'); } catch (e) {}
+      if (l !== 'ja' && l !== 'en') l = /^ja\b/i.test(navigator.language || '') ? 'ja' : 'en';
+      document.documentElement.setAttribute('data-lang', l);
+      document.documentElement.lang = l;
+    })();
+  </script>
+  <style>
+    :root {
+      --bg: #f7f6f2; --surface: #ffffff; --text: #1d1f1e; --muted: #5c6460;
+      --line: #e2e0d8; --accent: #2f6f5e; --accent-soft: #e3efe9;
+      --bench: #6b4630; --bench-dark: #523422; --bench-ink: #fff3e4;
+      --font-body: "IBM Plex Sans", "IBM Plex Sans JP", system-ui, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root:not([data-theme="light"]) {
+        --bg: #121514; --surface: #1a1e1c; --text: #e8ebe9; --muted: #9aa39e;
+        --line: #2a302d; --accent: #7cc4ad; --accent-soft: #1d2b26;
+        --bench: #4d3324; --bench-dark: #38241a; color-scheme: dark;
+      }
+    }
+    :root[data-theme="dark"] {
+      --bg: #121514; --surface: #1a1e1c; --text: #e8ebe9; --muted: #9aa39e;
+      --line: #2a302d; --accent: #7cc4ad; --accent-soft: #1d2b26;
+      --bench: #4d3324; --bench-dark: #38241a; color-scheme: dark;
+    }
+    :root[data-lang="ja"] .en, :root:not([data-lang="ja"]) .ja { display: none !important; }
+    [hidden] { display: none !important; }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font-body); line-height: 1.6; overflow-x: clip; }
+    a { color: var(--accent); text-underline-offset: 3px; }
+    button { font: inherit; color: inherit; cursor: pointer; }
+    button:focus-visible, a:focus-visible, canvas:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+    .wrap { max-width: 620px; margin: 0 auto; padding: 16px 12px 56px; }
+    .top { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+    .back { text-decoration: none; font-size: .95rem; }
+    .lang { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 3px; }
+    .lang button { font-size: .85rem; line-height: 1; color: var(--muted); background: none; border: 0; border-radius: 999px; padding: 9px 14px; }
+    .lang button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
+    .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 12px; }
+    h1 { font-size: 2rem; line-height: 1.05; letter-spacing: -.02em; margin: 0; }
+    .stages { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .stages button { min-height: 44px; padding: 6px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
+    .stages button { position: relative; line-height: 1.2; font-size: .92rem; }
+    .stages i { position: absolute; right: -4px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: #f0ae1e; color: #1d1f1e; font: 700 13px/20px var(--font-body); }
+    .stages button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
+
+    .game { border-radius: 18px; overflow: hidden; background: var(--bench); color: var(--bench-ink); position: relative; }
+    .tray { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto; gap: 8px; padding: 10px; align-items: stretch; }
+    .sheet { border-radius: 12px; padding: 10px 6px; display: flex; justify-content: center; align-items: center; gap: 6px; min-height: 62px; background: var(--c, var(--bench-dark)); box-shadow: inset 0 -4px 0 rgba(0, 0, 0, .18); }
+    .hole { width: 38px; height: 38px; flex: 0 1 38px; border-radius: 50%; background: rgba(0, 0, 0, .3); display: grid; place-items: center; }
+    .sheet .hole { opacity: 1; }
+    .hole svg { width: 100%; height: 100%; display: block; }
+    .hole .ghost { opacity: .55; width: 60%; height: 60%; }
+    .next { display: grid; align-content: center; justify-items: center; gap: 4px; font-size: .82rem; line-height: 1.1; padding: 0 4px; }
+    .next div { display: flex; gap: 4px; min-height: 26px; }
+    .next svg { width: 26px; height: 26px; }
+    .view { position: relative; background: linear-gradient(#8ecbe0, #d9eef0 75%); height: min(118vw, calc(100vh - 325px), 600px); height: min(118vw, calc(100svh - 325px), 600px); min-height: 320px; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+    canvas:active { cursor: grabbing; }
+    .zoom { position: absolute; right: 10px; bottom: 10px; display: grid; gap: 6px; }
+    .zoom button { width: 44px; height: 44px; border: 0; border-radius: 12px; background: rgba(255, 255, 255, .85); color: #1d1f1e; font-size: 1.4rem; line-height: 1; }
+    .left { position: absolute; left: 10px; top: 10px; margin: 0; background: rgba(255, 255, 255, .85); color: #1d1f1e; border-radius: 999px; padding: 4px 12px; font-size: .9rem; font-weight: 600; pointer-events: none; }
+    .say { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100% - 130px); background: rgba(29, 31, 30, .85); color: #fff; border-radius: 12px; padding: 7px 14px; font-size: .9rem; line-height: 1.4; text-align: center; pointer-events: none; transition: opacity .25s; }
+    .say.off { opacity: 0; }
+    .bench { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 10px; flex-wrap: wrap; }
+    .buf { display: flex; gap: 6px; align-items: center; }
+    .buf .hole { background: var(--bench-dark); box-shadow: inset 0 2px 3px rgba(0, 0, 0, .35); }
+    .buf.warn .hole { box-shadow: 0 0 0 2px #ffb4a6; }
+    .acts { display: flex; gap: 6px; }
+    .acts button { min-height: 44px; padding: 6px 14px; border-radius: 999px; border: 1px solid rgba(255, 243, 228, .45); background: none; color: inherit; font-size: .95rem; }
+    .acts button:disabled { opacity: .45; cursor: default; }
+    .fly { position: fixed; left: 0; top: 0; width: 38px; height: 38px; margin: -19px 0 0 -19px; pointer-events: none; z-index: 5; }
+    .fly svg { width: 100%; height: 100%; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, .35)); }
+    .end { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%); width: min(340px, calc(100% - 24px)); background: #fffaf2; color: #1d1f1e; border-radius: 16px; padding: 14px 16px; text-align: center; box-shadow: 0 8px 24px rgba(40, 25, 15, .35); }
+    .end h2 { margin: 0; font-size: 1.35rem; line-height: 1.25; }
+    .end p { margin: 4px 0 10px; font-size: .95rem; line-height: 1.5; }
+    .end button { min-height: 44px; padding: 8px 18px; border-radius: 999px; border: 1px solid #6b4630; background: none; margin: 2px; }
+    .end button.main { background: #6b4630; color: #fff; font-weight: 600; }
+    .rules { margin-top: 22px; }
+    .rules h2 { font-size: 1.05rem; margin: 0 0 6px; }
+    .rules ul { margin: 0; padding-left: 1.2em; }
+    .rules li { margin: 4px 0; }
+    .note { color: var(--muted); font-size: .9rem; }
+    @media (max-width: 440px) { .buf { gap: 4px; } .buf .hole { width: 30px; height: 30px; flex-basis: 30px; } .bench { gap: 6px; padding: 10px 8px; } .acts { gap: 4px; } .acts button { padding: 6px 9px; font-size: .88rem; } }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="top">
+      <a class="back" href="./">← Eiji Kato</a>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+        <button type="button" data-set-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </div>
+    <div class="head">
+      <h1><span class="en">Unnailed</span><span class="ja">くぎ抜きハウス</span></h1>
+      <div class="stages" id="stages" role="group" aria-label="Stage"></div>
+    </div>
+
+    <div class="game">
+      <div class="tray" id="tray"></div>
+      <div class="view" id="view">
+        <canvas id="cv" tabindex="0" aria-label="3D house. Drag or use arrow keys to turn it, tap a nail to pull it."></canvas>
+        <p class="left" id="left"></p>
+        <div class="say off" id="say" role="status"></div>
+        <div class="zoom" id="zoom"><button type="button" data-z="0.85" aria-label="Zoom in">+</button><button type="button" data-z="1.18" aria-label="Zoom out">−</button></div>
+        <div class="end" id="end" hidden></div>
+      </div>
+      <div class="bench">
+        <div class="buf" id="buf" aria-label="Spare tray"></div>
+        <div class="acts">
+          <button type="button" id="undo"><span class="en">Undo</span><span class="ja">1手戻す</span></button>
+          <button type="button" id="again"><span class="en">Restart</span><span class="ja">最初から</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="rules">
+      <h2><span class="en">How to play</span><span class="ja">遊び方</span></h2>
+      <ul>
+        <li><span class="en">Drag to turn the house. Tap a nail to pull it out.</span><span class="ja">ドラッグで家を回し、釘をタップして抜きます。</span></li>
+        <li><span class="en">A nail goes to the sheet of its colour. Three nails fill a sheet and the next one arrives.</span><span class="ja">釘は同じ色のシートに入ります。3本で満杯になり、次のシートが来ます。</span></li>
+        <li><span class="en">With no matching sheet, it waits in the spare tray. If the tray is full and nothing matches, you are stuck.</span><span class="ja">合うシートがない釘は、下の仮置き場に入ります。仮置き場が埋まり、シートに合う釘もなくなると失敗です。</span></li>
+        <li><span class="en">A board falls once all its nails are out. Nails under another board must wait.</span><span class="ja">釘が全部抜けた板は外れます。別の板の下にある釘は、上の板を外すまで抜けません。</span></li>
+      </ul>
+      <p class="note"><span class="en">Every stage can be solved. Drawn in 3D with three.js.</span><span class="ja">どのステージも必ず解けます。3D表示には three.js を使っています。</span></p>
+    </div>
+  </div>
+
+  <script src="three-0.160.0.min.js"></script>
+  <script>
+  {
+    // ---------- difficulty ----------
+    // One line per stage; add new ones at the END (cleared stages are remembered by position).
+    //   build   which house (a function below that returns the boards; total nails must be a multiple of 3)
+    //   colors  number of nail colours (2 to 6; more = harder)
+    //   sheets  sheets open at the same time (fewer = harder)
+    //   slots   holes in the spare tray (fewer = harder)
+    //   ahead   0 to 1: how often the built-in solution pulls a nail before its sheet is open (higher = harder)
+    //   seed    picks one colouring; every colouring is checked to be solvable when the stage loads
+    const LEVELS = [
+      { build: dogHouse, en: 'Doghouse', ja: '犬小屋', colors: 4, sheets: 2, slots: 5, ahead: .3, seed: 14 },
+      { build: cottage, en: 'House', ja: '一軒家', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 3 },
+      { build: twoStorey, en: 'Two floors', ja: '二階建て', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 21 },
+      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 18 }
+    ];
+    const PER = 3; // nails per sheet
+
+    const COLORS = ['#e8483a', '#f0ae1e', '#2fa66a', '#2f7de6', '#8d5ce8', '#ea62a8'];
+    const MARKS = [
+      '<circle cx="50" cy="50" r="19"/>', '<path d="M50 27L74 69H26Z"/>', '<rect x="32" y="32" width="36" height="36" rx="4"/>',
+      '<path d="M50 24L76 50L50 76L24 50Z"/>', '<path d="M42 25H58V42H75V58H58V75H42V58H25V42H42Z"/>',
+      '<path d="M50 23L57 41L77 42L61 54L67 73L50 62L33 73L39 54L23 42L43 41Z"/>'
+    ];
+    const mark = (c, cls = '') => `<svg class="${cls}" viewBox="22 22 56 56" fill="#fff" aria-hidden="true">${MARKS[c]}</svg>`;
+    const head = c => `<svg viewBox="0 0 100 100" aria-hidden="true"><circle cx="50" cy="50" r="47" fill="${COLORS[c]}" stroke="#fff" stroke-width="5"/><g fill="#fff">${MARKS[c]}</g></svg>`;
+    const T = (en, ja) => `<span class="en">${en}</span><span class="ja">${ja}</span>`;
+    const $ = id => document.getElementById(id);
+    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+
+    // ---------- houses ----------
+    // A board lies in its own frame: x right, y up, z out of the face. p = position, ry / rx = turn / tilt in degrees.
+    // `on` places a board on another one, at [x, y] of that board. Nails are [x, y] on the outer face.
+    // `lips` are extra boxes [x, y, z, width, height, depth] that belong to the board, and can cover nails too.
+    // `deco` draws things that come off with the board but never cover a nail.
+    function shell(W, H, R, D, paint) {
+      const t = .16, s = Math.atan2(R, W / 2), L = W / 2 / Math.cos(s) + .35, Z = D + 2 * t + .5, deg = s * 180 / Math.PI;
+      const gable = [[-W / 2, 0], [W / 2, 0], [W / 2, H], [0, H + R], [-W / 2, H]];
+      const roof = side => ({
+        w: Z, h: L, paint: paint.roof, ry: 90 * side, rx: deg - 90,
+        p: [side * (L / 2 * Math.cos(s) + .02), H + R - L / 2 * Math.sin(s) + .02, 0],
+        lips: [[0, -L / 2 + .05, -.23, Z, .1, .46], [Z / 2 - .05, 0, -.23, .1, L, .46], [-Z / 2 + .05, 0, -.23, .1, L, .46]]
+      });
+      return {
+        front: { pts: gable, p: [0, 0, D / 2], paint: paint.wall },
+        back: { pts: gable, p: [0, 0, -D / 2], ry: 180, paint: paint.wall },
+        right: { pts: [[-D / 2, 0], [D / 2, 0], [D / 2, H], [-D / 2, H]], p: [W / 2 - t, 0, 0], ry: 90, paint: paint.wall },
+        left: { pts: [[-D / 2, 0], [D / 2, 0], [D / 2, H], [-D / 2, H]], p: [t - W / 2, 0, 0], ry: -90, paint: paint.wall },
+        roofR: roof(1), roofL: roof(-1),
+        ridge: { w: Z, h: 1, p: [0, H + R + .16, 0], ry: 90, rx: -90, paint: paint.trim, lips: [[0, .45, -.15, Z, .1, .32], [0, -.45, -.15, Z, .1, .32]] },
+        L, Z
+      };
+    }
+    function dogHouse() {
+      const { L, Z, ...b } = shell(3, 1.9, 1.2, 3.2, { wall: '#e9b872', roof: '#c8553d', trim: '#f4e3c1' });
+      const roofNails = [-1.25, 1.25].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
+      b.front.hole = [0, .1, 1.1, 1.25, 1];
+      b.front.nails = [[-.65, 2.27], [.65, 2.27], [0, 1.74], [-1.1, .4], [1.1, .4]];
+      b.back.nails = [[-.65, 2.27], [.65, 2.27], [-1.1, .4], [1.1, .4], [0, 1.2]];
+      b.right.nails = b.left.nails = [[-1.1, 1.52], [1.1, 1.52], [0, .45]];
+      b.roofR.nails = b.roofL.nails = roofNails;
+      b.ridge.nails = [[-1, 0], [1, 0]];
+      b.sign = { on: 'front', at: [0, 1.76], w: 1.6, h: .46, paint: '#5aa9c4', nails: [[-.58, 0], [.58, 0]] };
+      b.patch = { junk: true, on: 'left', at: [0, .5], rz: 8, w: 1.7, h: .52, paint: '#f4e3c1', nails: [[-.58, 0], [.58, 0]] };
+      return { boards: b, base: [3.5, 3.9], inside: g => dog(g, 0, .1), size: 4.6, mid: 1.5 };
+    }
+    function cottage() {
+      const { L, Z, ...b } = shell(4.6, 2.3, 1.5, 3.8, { wall: '#f3dfb5', roof: '#3f7f8c', trim: '#f7f0df' });
+      const roofNails = [-1.7, 1.7].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
+      b.front.holes = [[0, .1, .9, 1.55], [-1.5, 1, .7, .7], [1.5, 1, .7, .7]];
+      b.front.nails = [[-1.07, 2.82], [1.07, 2.82], [0, 1.86], [-1.5, 1.9], [1.5, 1.9], [-1.95, .32], [1.95, .32]];
+      b.back.nails = [[-1.07, 2.82], [1.07, 2.82], [-1.9, .4], [1.9, .4], [0, 1.4]];
+      b.right.hole = b.left.hole = [0, .85, .8, .7];
+      b.right.nails = b.left.nails = [[-1.45, 1.92], [1.45, 1.92], [0, 1.75], [0, .36]];
+      b.roofL.nails = roofNails;
+      b.roofR.nails = [...roofNails, [.6, .17]];
+      b.ridge.nails = [[-1.7, 0], [0, 0], [1.7, 0]];
+      b.chimney = { w: .8, h: 1.6, t: .8, p: [1.15, 3.7, -1], paint: '#b5573f', nails: [[0, .08], [0, .53]] };
+      b.door = { on: 'front', at: [0, 1.08], w: 1.4, h: 2, paint: '#c8553d', nails: [[0, .8], [-.45, -.6], [.45, 0]] };
+      b.awning = { on: 'door', at: [0, .85], w: 1.8, h: .55, t: .3, paint: '#f0c05a', nails: [[-.6, 0], [.6, 0]] };
+      const shutter = (on, x, y, w, nails) => ({ on, at: [x, y], w, h: 1.5, paint: '#6fa287', nails });
+      b.shutA = shutter('front', -1.5, 1.36, 1.05, [[0, .45], [0, -.45]]);
+      b.shutB = shutter('front', 1.5, 1.36, 1.05, [[0, .45], [0, -.45]]);
+      b.shutR = shutter('right', 0, 1.36, 1.3, [[-.35, .4], [.35, -.4]]);
+      b.shutL = shutter('left', 0, 1.36, 1.3, [[-.35, .4], [.35, -.4]]);
+      b.flowers = { on: 'right', at: [0, .36], w: 1.7, h: .42, t: .34, paint: '#a5714a', nails: [[-.58, 0], [.58, 0]] };
+      b.plankA = { junk: true, on: 'back', at: [0, 1.4], rz: 24, w: 2.9, h: .46, paint: '#c79a68', nails: [[-1.15, 0], [0, 0], [1.15, 0]] };
+      b.plankB = { junk: true, on: 'plankA', at: [0, 0], rz: -48, w: 2.9, h: .46, paint: '#c79a68', nails: [[-1.15, 0], [1.15, 0]] };
+      b.inner = { pts: [[-2.05, 0], [2.05, 0], [2.05, 2.2], [-2.05, 2.2]], p: [0, 0, -.5], paint: '#d98f7a', nails: [[-1.75, 1.6], [1.75, 1.2], [.9, 1.5], [-.5, 1.8]] };
+      b.picture = { on: 'inner', at: [.9, 1.5], w: 1.2, h: .8, paint: '#7ab3d4', nails: [[-.35, 0], [.35, 0]] };
+      return { boards: b, base: [5.1, 4.5], inside: room, size: 6.3, mid: 1.9 };
+    }
+
+    // The upper floor stands on a floor board (slab): ledges inside its walls cover the slab's nails,
+    // and the slab's rim covers the top nails of the ground-floor walls.
+    function twoStorey() {
+      const Y = 2.48, { L, Z, ...up } = shell(4.2, 1.9, 1.3, 3.4, { wall: '#f6ead2', roof: '#b8503c', trim: '#f7f0df' });
+      for (const k in up) up[k].p[1] += Y;
+      const ledge = w => [[0, .1, -.25, w, .18, .5]], b = {};
+      const flat = (w, d) => [[-w / 2, 0], [w / 2, 0], [w / 2, 2.3], [-w / 2, 2.3]];
+      const low = '#8fb7c9', shut = '#d9803f', plank = '#c79a68', side = 1.4;
+      b.front1 = { pts: flat(4.4), p: [0, 0, 1.8], paint: low, holes: [[-1.1, .1, .9, 1.3], [1, .7, 1, .6]], nails: [[-1.9, 2.08], [1.9, 2.08], [-1.1, 1.6], [1, 1.5], [1.95, .35]] };
+      b.back1 = { pts: flat(4.4), p: [0, 0, -1.8], ry: 180, paint: low, nails: [[-1.5, 2.08], [1.5, 2.08], [-1.7, .4], [1.7, .4], [0, 1.1]] };
+      b.right1 = { pts: flat(3.6), p: [2.04, 0, 0], ry: 90, paint: low, nails: [[-side, 2.08], [side, 2.08], [-.9, .9], [.9, .5]] };
+      b.left1 = { pts: flat(3.6), p: [-2.04, 0, 0], ry: -90, paint: low, nails: [[-side, 2.08], [side, 2.08], [0, .45]] };
+      b.inner1 = { pts: [[-2, 0], [2, 0], [2, 2.1], [-2, 2.1]], p: [0, 0, -.5], paint: '#e3b86a', nails: [[-1.5, 1.7], [1.5, 1.7]] };
+      b.slab = {
+        w: 4.7, h: 4.22, p: [0, 2.31, 0], rx: -90, paint: '#a5714a', nails: [[.9, -1.42], [-.9, 1.42], [1.66, .3], [-1.66, -.3], [.3, .7]],
+        lips: [[0, 2.06, -.21, 4.7, .1, .42], [0, -2.06, -.21, 4.7, .1, .42], [2.3, 0, -.21, .1, 4.22, .42], [-2.3, 0, -.21, .1, 4.22, .42]],
+        deco: bedroom
+      };
+      Object.assign(b, { front2: up.front, back2: up.back, right2: up.right, left2: up.left, roofR: up.roofR, roofL: up.roofL, ridge: up.ridge });
+      b.front2.hole = [0, .75, 1.4, .75];
+      b.front2.nails = [[-.97, 2.31], [.97, 2.31], [0, 1.72], [0, .24], [-1.7, .5], [1.7, .5]];
+      b.back2.nails = [[-.97, 2.31], [.97, 2.31], [-1.5, .5], [1.5, .5]];
+      b.right2.nails = [[-1.2, 1.52], [1.2, 1.52], [-.9, .6]];
+      b.left2.hole = [0, .5, .8, .55];
+      b.left2.nails = [[-1.2, 1.52], [1.2, 1.52], [0, 1.27]];
+      b.front2.lips = b.back2.lips = ledge(3);
+      b.right2.lips = b.left2.lips = ledge(2.2);
+      b.inner2 = { pts: [[-1.8, 0], [1.8, 0], [1.8, 1.7], [-1.8, 1.7]], p: [0, Y, -.5], paint: '#b9a3d0', lips: [[0, .1, -.2, 3, .18, .4]], nails: [[-1.4, 1.35], [-.3, 1.42], [1.22, 1.2]] };
+      const roofNails = [-1.5, 1.5].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
+      b.roofL.nails = roofNails;
+      b.roofR.nails = [...roofNails, [.9, .12]];
+      b.ridge.nails = [[-1.2, 0], [1.2, 0]];
+      b.chimney = { w: .8, h: 1.5, t: .8, p: [1.1, 5.4, -1.3], paint: '#8d97a3', nails: [[0, .13], [0, .53]] };
+      b.door = { on: 'front1', at: [-1.1, .95], w: 1.4, h: 1.76, paint: '#c8553d', nails: [[0, .6], [-.42, -.5], [.42, 0]] };
+      b.shut1 = { on: 'front1', at: [1, 1.05], w: 1.4, h: 1.5, paint: shut, nails: [[0, .5], [0, -.5]] };
+      b.flowers = { on: 'left1', at: [0, .45], w: 1.7, h: .42, t: .34, paint: plank, nails: [[-.58, 0], [.58, 0]], deco: blooms };
+      b.shutA = { on: 'front2', at: [-.5, 1.2], w: .98, h: 1.5, paint: shut, nails: [[-.1, 0], [0, .5]] };
+      b.shutB = { on: 'front2', at: [.5, 1.2], w: .98, h: 1.5, paint: shut, nails: [[.1, 0], [0, .5]] };
+      b.bar = { on: 'shutA', at: [.5, 0], w: 2.1, h: .42, junk: true, paint: plank, nails: [[-.8, 0], [.8, 0]] };
+      b.box = { on: 'front2', at: [0, .24], w: 1.8, h: .38, t: .34, paint: plank, nails: [[-.6, 0], [.6, 0]], deco: blooms };
+      b.shutL = { on: 'left2', at: [0, .85], w: 1.2, h: 1.2, paint: shut, nails: [[-.3, .3], [.3, -.3]] };
+      b.trellis = { p: [2.37, 2, .9], ry: 90, w: .75, h: 3.2, paint: '#6f9a55', nails: [[0, 1.2], [0, 0], [0, -1.2]], deco: ivy };
+      b.picture = { on: 'inner2', at: [1.22, 1.2], w: .95, h: .62, paint: '#7ab3d4', nails: [[-.25, 0], [.25, 0]] };
+      return { boards: b, base: [5.1, 4.5], inside: kitchen, size: 6.7, mid: 2.75 };
+    }
+    // Towers hold the ends of the outer walls, the outer walls hide the low nails of the keep.
+    function castle() {
+      const { L, Z, ...keep } = shell(2.6, 2.5, 1.2, 2.4, { wall: '#e8dcc6', roof: '#7a5bb5', trim: '#e7c35a' }), b = {}, stone = '#b7b9c4', A = 2.3;
+      const teeth = [[-2.12, 0], [2.12, 0]];
+      for (let i = 0; i < 5; i++) { const x = 2.12 - i * .942; teeth.push([x, 1.8], [x - .471, 1.8]); if (i < 4) teeth.push([x - .471, 1.55], [x - .942, 1.55]); }
+      ['front', 'right', 'back', 'left'].forEach((k, i) => {
+        const a = i * Math.PI / 2, s = Math.round(Math.sin(a)), c = Math.round(Math.cos(a)), out = A - .16;
+        b[k] = { pts: teeth, p: [s * out, 0, c * out], ry: i * 90, paint: stone, brick: true, nails: [[-1.92, .8], [1.92, .8], i ? [0, .85] : [0, 1.32]] };
+        if (i) b['shield' + k] = { on: k, at: [0, .85], pts: [[-.5, .5], [-.5, -.1], [0, -.6], [.5, -.1], [.5, .5]], paint: ['', '#d95d4a', '#3f86b8', '#e0a93a'][i], nails: [[-.24, .2], [.24, .2]] };
+        // Tower on the corner clockwise from this wall.
+        const x = (s + c) * A, z = (c - s) * A;
+        b['tower' + k] = { w: 1.1, h: 2.6, t: 1.1, p: [x - s * .55, 1.3, z - c * .55], ry: i * 90, paint: stone, brick: true, nails: [[0, 1.02], [0, .1], [0, -.8]] };
+        b['cap' + k] = {
+          w: 1.36, h: 1.36, t: .14, p: [x, 2.61, z], rx: -90, paint: '#9ba0b3', brick: true, nails: [[-.24, 0], [.24, 0]],
+          lips: [[0, .63, -.24, 1.36, .1, .48], [0, -.63, -.24, 1.36, .1, .48], [.63, 0, -.24, .1, 1.36, .48], [-.63, 0, -.24, .1, 1.36, .48],
+            ...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([u, v]) => [u * .5, v * .5, .28, .34, .34, .3])],
+          deco: g => { solid(g, CUBE, '#7a5236', .5, .5, .8, .05, .05, .9); solid(g, CUBE, '#d95d4a', .75, .5, 1.1, .46, .03, .28); }
+        };
+      });
+      b.front.hole = [0, .1, 1.1, 1.02, 1];
+      b.gate = { on: 'front', at: [0, .79], w: 1.7, h: 1.46, paint: '#8a5a33', nails: [[0, 0], [-.55, .48], [.55, .48]] };
+      b.bar = { on: 'gate', at: [0, 0], w: 2.1, h: .42, paint: '#c79a68', nails: [[-.7, 0], [.7, 0]] };
+      Object.assign(b, { kfront: keep.front, kback: keep.back, kright: keep.right, kleft: keep.left, roofR: keep.roofR, roofL: keep.roofL, ridge: keep.ridge });
+      b.kfront.hole = [0, .1, .9, 1.15, 1];
+      b.kfront.nails = [[-.44, 2.97], [.44, 2.97], [0, 1.8], [-.9, .6], [.9, .6]];
+      b.kback.nails = [[-.44, 2.97], [.44, 2.97], [-.8, .6], [.8, .6]];
+      b.kright.nails = b.kleft.nails = [[-.7, 2.12], [.7, 2.12], [0, .6]];
+      b.roofR.nails = b.roofL.nails = [-1, 1].flatMap(x => [[x, L / 2 - .2], [x, -L / 2 + .4]]);
+      b.ridge.nails = [[-.7, 0], [.7, 0]];
+      b.banner = { on: 'kfront', at: [0, 1.95], pts: [[-.4, .55], [-.4, -.55], [0, -.35], [.4, -.55], [.4, .55]], paint: '#d95d4a', nails: [[0, .3], [0, -.1]] };
+      b.inner = { pts: [[-1.05, 0], [1.05, 0], [1.05, 2.3], [-1.05, 2.3]], p: [0, 0, -.7], paint: '#7d6bb0', nails: [[-.82, 2.05], [.82, 2.05], [0, 1.75]] };
+      b.tapestry = { on: 'inner', at: [0, 1.75], w: 1, h: .75, paint: '#e7c35a', nails: [[-.24, .1], [.24, .1]] };
+      return { boards: b, base: [6.2, 6.2], inside: throne, size: 7.3, mid: 1.55 };
+    }
+
+    // ---------- three.js scene ----------
+    const cv = $('cv');
+    let gl;
+    try { gl = new THREE.WebGLRenderer({ canvas: cv, antialias: true, alpha: true }); }
+    catch (e) { say('This game needs WebGL, which this browser has turned off.', 'このゲームには WebGL が必要ですが、このブラウザでは使えません。', true); throw e; }
+    gl.shadowMap.enabled = true;
+    gl.shadowMap.type = THREE.PCFSoftShadowMap;
+    const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(32, 1, .1, 100);
+    scene.add(new THREE.HemisphereLight('#ffffff', '#b8a68c', 2));
+    const sun = new THREE.DirectionalLight('#fff1d6', 2.2);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(1024, 1024);
+    sun.shadow.normalBias = .04;
+    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+    scene.add(sun, sun.target);
+
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), rad = d => d * Math.PI / 180;
+    const paint = c => new THREE.MeshStandardMaterial({ color: c, roughness: .85 });
+    function canvasTex(size, draw) {
+      const c = document.createElement('canvas');
+      c.width = c.height = size;
+      draw(c.getContext('2d'), size);
+      const t = new THREE.CanvasTexture(c);
+      t.colorSpace = THREE.SRGBColorSpace;
+      t.anisotropy = 4;
+      return t;
+    }
+    // Planks half a unit wide, tinted by each board's own colour.
+    const wood = canvasTex(256, (x, s) => {
+      x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
+      for (let i = 0; i < 46; i++) {
+        x.strokeStyle = `rgba(90,60,35,${.05 + (i * 7 % 5) * .018})`;
+        x.beginPath(); const y = i * 5.6; x.moveTo(0, y); x.bezierCurveTo(80, y + (i * 13 % 7) - 3, 170, y - (i * 11 % 7) + 3, s, y); x.stroke();
+      }
+      x.fillStyle = 'rgba(70,45,25,.4)'; x.fillRect(0, 0, s, 4); x.fillRect(0, s / 2, s, 4);
+    });
+    wood.wrapS = wood.wrapT = THREE.RepeatWrapping;
+    const brick = canvasTex(256, (x, s) => {
+      x.fillStyle = '#fff'; x.fillRect(0, 0, s, s);
+      for (let j = 0; j < 4; j++) for (let i = -1; i < 2; i++) {
+        x.fillStyle = `rgba(60,60,80,${.03 + ((i + 1) * 5 + j * 3) % 4 * .03})`; x.fillRect(i * 128 + j % 2 * 64, j * 64, 128, 64);
+        x.strokeStyle = 'rgba(60,60,80,.4)'; x.lineWidth = 4; x.strokeRect(i * 128 + j % 2 * 64, j * 64, 128, 64);
+      }
+    });
+    brick.wrapS = brick.wrapT = THREE.RepeatWrapping;
+    const NR = .17; // nail head radius
+    const headGeo = new THREE.CylinderGeometry(NR, NR, .06, 28).rotateX(Math.PI / 2).translate(0, 0, .03);
+    const rodGeo = new THREE.CylinderGeometry(.04, .02, .42, 10).rotateX(-Math.PI / 2).translate(0, 0, -.2);
+    const faceGeo = new THREE.CircleGeometry(NR * .97, 28).translate(0, 0, .062);
+    const steel = new THREE.MeshStandardMaterial({ color: '#b9bec2', roughness: .4, metalness: .3 });
+    const nailMat = COLORS.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: .45 }));
+    const faceMat = COLORS.map((c, i) => new THREE.MeshBasicMaterial({
+      map: canvasTex(128, (x, s) => {
+        x.fillStyle = c; x.fillRect(0, 0, s, s);
+        x.scale(s / 100, s / 100);
+        x.strokeStyle = '#fff'; x.lineWidth = 6; x.beginPath(); x.arc(50, 50, 45, 0, 7); x.stroke();
+        x.fillStyle = '#fff';
+        if (i === 0) { x.beginPath(); x.arc(50, 50, 19, 0, 7); x.fill(); }
+        else if (i === 2) x.fillRect(32, 32, 36, 36);
+        else x.fill(new Path2D(MARKS[i].match(/d="([^"]+)"/)[1]));
+      })
+    }));
+
+    function solid(g, geo, color, x, y, z, sx = 1, sy = 1, sz = 1) {
+      const m = new THREE.Mesh(geo, paint(color));
+      m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+      m.castShadow = m.receiveShadow = true;
+      g.add(m);
+      return m;
+    }
+    const BALL = new THREE.SphereGeometry(1, 24, 16), CUBE = new THREE.BoxGeometry(1, 1, 1), CONE = new THREE.ConeGeometry(1, 1, 24);
+    function dog(g, x, z) {
+      const a = new THREE.Group(); a.position.set(x, .12, z); g.add(a);
+      solid(a, CUBE, '#7a9cc6', 0, .05, 0, 1.7, .1, 1.7);
+      solid(a, BALL, '#c98b52', 0, .42, -.3, .5, .36, .62);
+      solid(a, BALL, '#c98b52', 0, .8, .35, .36, .34, .36);
+      solid(a, BALL, '#f3e2c8', 0, .7, .65, .18, .14, .18);
+      solid(a, BALL, '#2b211b', 0, .76, .82, .06, .05, .05);
+      for (const s of [-1, 1]) {
+        solid(a, BALL, '#8a5a33', s * .35, .78, .3, .1, .27, .17);
+        solid(a, BALL, '#2b211b', s * .14, .89, .66, .045, .055, .04);
+        solid(a, BALL, '#f3e2c8', s * .26, .18, .5, .14, .1, .26);
+      }
+      solid(a, BALL, '#8a5a33', .3, .55, -.88, .08, .08, .28);
+    }
+    function room(g) {
+      solid(g, CUBE, '#d9b98c', 0, .13, 0, 4.2, .06, 3.6);
+      solid(g, CUBE, '#c95f4a', -.2, .17, .85, 2.6, .03, 1.4);
+      solid(g, CUBE, '#4f7fa8', -1, .4, 0, 1.7, .4, .75);
+      solid(g, CUBE, '#4f7fa8', -1, .75, -.24, 1.7, .6, .22);
+      solid(g, CUBE, '#a5714a', 1.2, .6, .6, .9, .08, .7);
+      for (const s of [-1, 1]) solid(g, CUBE, '#8a5a33', 1.2 + s * .35, .36, .6, .08, .44, .5);
+      solid(g, BALL, '#ef8f4d', 1.2, .76, .6, .14, .14, .14);
+      solid(g, CUBE, '#8a5a33', 0, .55, -1.35, 1.9, .8, .5);
+      cat(g, -.95, .6, .12);
+    }
+    function cat(g, x, y, z, fur = '#5b5f66') {
+      const c = new THREE.Group(); c.position.set(x, y, z); g.add(c);
+      solid(c, BALL, fur, 0, .2, 0, .4, .22, .25);
+      solid(c, BALL, fur, .36, .36, .08, .2, .19, .19);
+      for (const s of [-1, 1]) {
+        solid(c, CONE, fur, .36 + s * .11, .56, .08, .08, .17, .06);
+        solid(c, BALL, '#f0d264', .36 + s * .07, .39, .25, .03, .035, .02);
+      }
+      solid(c, BALL, '#ea9aa4', .36, .33, .27, .025, .02, .02);
+      return c;
+    }
+    function kitchen(g) {
+      solid(g, CUBE, '#d9b98c', 0, .13, 0, 4, .06, 3.4);
+      solid(g, CUBE, '#a5714a', .9, .62, .7, 1.3, .08, .8);
+      for (const s of [-1, 1]) solid(g, CUBE, '#8a5a33', .9 + s * .5, .37, .7, .08, .46, .6);
+      solid(g, BALL, '#d95d4a', .7, .76, .7, .13, .13, .13);
+      solid(g, BALL, '#f0c05a', 1.05, .76, .8, .13, .13, .13);
+      solid(g, CUBE, '#f3efe6', -.5, .5, -1.25, 2.4, .75, .6);
+      dog(g, -1.05, .6);
+    }
+    // On the slab: its frame has z up, so stand the furniture up first.
+    function bedroom(b) {
+      const g = new THREE.Group(); g.rotation.x = Math.PI / 2; g.position.z = .16; b.add(g);
+      solid(g, CUBE, '#8a5a33', -.55, .12, .4, 1.2, .24, 1.3);
+      solid(g, CUBE, '#f3efe6', -.55, .29, .4, 1.1, .12, 1.2);
+      solid(g, CUBE, '#5f93b5', -.55, .33, .6, 1.14, .1, .84);
+      cat(g, -.6, .36, .55, '#e0924a');
+    }
+    function blooms(g) {
+      for (let i = 0; i < 7; i++) {
+        solid(g, BALL, '#4d8f52', -.72 + i * .24, .2, .17, .13, .12, .13);
+        solid(g, BALL, ['#f7f0df', '#ea62a8', '#f0c05a'][i % 3], -.72 + i * .24, .31, .2, .07, .06, .07);
+      }
+    }
+    function ivy(g) {
+      for (let i = 0; i < 12; i++) solid(g, BALL, i % 2 ? '#4d8f52' : '#64a555', i % 2 ? .3 : -.3, -1.45 + i * .26, .13, .15, .14, .08);
+    }
+    function throne(g) {
+      solid(g, CUBE, '#c95f4a', 0, .11, .4, .7, .03, 1.5);
+      solid(g, CUBE, '#e7c35a', 0, .35, -.1, .95, .5, .6);
+      solid(g, CUBE, '#e7c35a', 0, .75, -.36, .95, .6, .12);
+      const c = cat(g, -.14, .6, -.02, '#f1ece2');
+      solid(c, new THREE.CylinderGeometry(1, .8, 1, 8), '#f0ae1e', .36, .58, .08, .11, .12, .11);
+      solid(g, CUBE, '#8a5a33', .8, .25, .55, .45, .3, .6);
+      for (let i = 0; i < 6; i++) solid(g, BALL, '#f0ae1e', .68 + i % 3 * .12, .42, .4 + (i >> 1) * .14, .08, .06, .08);
+    }
+
+    const world = new THREE.Group(); scene.add(world);
+    let house, boards, nails, puzzle, level, stageNo = 0;
+    const WEATHER = new THREE.Color('#8f8577');
+
+    function makeBoard(id, d) {
+      const t = d.t || (d.on ? .12 : .16), g = new THREE.Group(), bev = .02;
+      const pts = d.pts || [[-d.w / 2, -d.h / 2], [d.w / 2, -d.h / 2], [d.w / 2, d.h / 2], [-d.w / 2, d.h / 2]];
+      const shape = new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
+      for (const [x, y, w, h, arch] of d.holes || (d.hole ? [d.hole] : [])) {
+        const p = new THREE.Path();
+        p.moveTo(x - w / 2, y); p.lineTo(x + w / 2, y);
+        if (arch) { p.lineTo(x + w / 2, y + h - w / 2); p.absarc(x, y + h - w / 2, w / 2, 0, Math.PI, false); }
+        else { p.lineTo(x + w / 2, y + h); p.lineTo(x - w / 2, y + h); }
+        p.closePath();
+        shape.holes.push(p);
+      }
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: t - 2 * bev, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 1, curveSegments: 16 }).translate(0, 0, bev);
+      const fresh = new THREE.Color(d.paint), old = fresh.clone().lerp(WEATHER, .42);
+      const mat = new THREE.MeshStandardMaterial({ color: old, map: d.brick ? brick : wood, roughness: .9 });
+      const parts = [new THREE.Mesh(geo, mat)];
+      for (const [x, y, z, w, h, dd] of d.lips || []) {
+        const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, dd), mat);
+        m.position.set(x, y, z);
+        parts.push(m);
+      }
+      const b = { id, d, t, g, mat, fresh, old, parts, nails: [], home: null };
+      for (const m of parts) { m.castShadow = m.receiveShadow = true; m.userData.b = b; g.add(m); }
+      if (d.deco) d.deco(g);
+      if (d.on) {
+        const o = boards.find(x => x.id === d.on);
+        g.position.set(d.at[0], d.at[1], o.t + .01); g.rotation.z = rad(d.rz || 0);
+        g.updateMatrix(); o.g.updateMatrix();
+        g.matrix.premultiply(o.g.matrix).decompose(g.position, g.quaternion, g.scale);
+      } else {
+        g.position.set(...d.p); g.rotation.set(rad(d.rx || 0), rad(d.ry || 0), 0, 'YXZ');
+      }
+      b.home = { p: g.position.clone(), q: g.quaternion.clone() };
+      return b;
+    }
+
+    const ray = new THREE.Raycaster();
+    // For each nail, the boards that lie over it: cast rays straight out from the head's centre and rim.
+    function findCovers() {
+      const meshes = boards.flatMap(b => b.parts);
+      boards.forEach(b => { b.mat.side = THREE.DoubleSide; });
+      world.updateMatrixWorld(true);
+      for (const n of nails) {
+        const dir = V(0, 0, 1).transformDirection(n.b.g.matrixWorld), over = new Set();
+        for (const [x, y] of [[0, 0], [.8, 0], [-.8, 0], [0, .8], [0, -.8]]) {
+          ray.set(n.b.g.localToWorld(V(n.x + x * NR, n.y + y * NR, n.b.t + .002)), dir);
+          for (const h of ray.intersectObjects(meshes, false)) if (h.object.userData.b !== n.b) over.add(boards.indexOf(h.object.userData.b));
+        }
+        n.over = [...over];
+      }
+      boards.forEach(b => { b.mat.side = THREE.FrontSide; });
+    }
+
+    // ---------- rules (no drawing here) ----------
+    function rng(a) {
+      return () => { a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+    }
+    const fresh = (pz, lv) => ({ gone: nails.map(() => false), left: boards.map(b => b.nails.length), next: lv.sheets, act: pz.queue.slice(0, lv.sheets).map(c => ({ c, n: 0 })), buf: Array(lv.slots).fill(null) });
+    const open = (s, i) => !s.gone[i] && nails[i].over.every(b => !s.left[b]);
+    const sheetFor = (s, c) => s.act.findIndex(a => a && a.c === c && a.n < PER);
+    // Pull nail i; returns what happened, in order, or null if there is no room.
+    function pull(s, i, pz) {
+      const c = pz.color[i], ev = [];
+      let k = sheetFor(s, c);
+      if (k >= 0) ev.push({ t: 'sheet', i, c, k, slot: s.act[k].n++ });
+      else {
+        const j = s.buf.indexOf(null);
+        if (j < 0) return null;
+        s.buf[j] = c;
+        ev.push({ t: 'buf', i, c, j });
+      }
+      s.gone[i] = true;
+      s.left[nails[i].bi]--;
+      while ((k = s.act.findIndex(a => a && a.n === PER)) >= 0) {
+        const c2 = pz.queue[s.next];
+        s.act[k] = c2 === undefined ? null : { c: c2, n: 0 };
+        s.next++;
+        ev.push({ t: 'done', k, c: c2, next: s.next });
+        s.buf.forEach((b, j) => {
+          const m = b === null ? -1 : sheetFor(s, b);
+          if (m >= 0) { s.buf[j] = null; ev.push({ t: 'move', j, c: b, k: m, slot: s.act[m].n++ }); }
+        });
+      }
+      return ev;
+    }
+    const won = s => s.gone.every(Boolean);
+    const stuck = (s, pz) => !won(s) && !s.buf.includes(null) && !nails.some((n, i) => open(s, i) && sheetFor(s, pz.color[i]) >= 0);
+
+    // Colours are dealt along a legal pull order, so that order solves the stage; it is replayed to make sure.
+    function deal(lv, seed) {
+      for (; ; seed += 1000) {
+        const r = rng(seed), N = nails.length, M = N / PER, queue = [...Array(M).keys()].map(i => i % lv.colors);
+        // Shuffle; prefer an order where neighbouring sheets differ in colour.
+        for (let t = 0; t < 60 && (!t || queue.some((c, i) => c === queue[i + 1])); t++)
+          for (let i = M - 1; i > 0; i--) { const j = r() * (i + 1) | 0; [queue[i], queue[j]] = [queue[j], queue[i]]; }
+        const room = Array(M).fill(PER), color = Array(N), order = [], gone = nails.map(() => false), left = boards.map(b => b.nails.length);
+        let act = [...Array(Math.min(lv.sheets, M)).keys()], next = act.length;
+        for (let step = 0; step < N; step++) {
+          const can = nails.map((n, i) => i).filter(i => open({ gone, left }, i));
+          const i = can[r() * can.length | 0];
+          let early = 0;
+          for (let k = next; k < M; k++) early += PER - room[k];
+          const later = [next, next + 1, next + 2].filter(k => k < M && room[k]);
+          const from = later.length && early < lv.slots - 1 && r() < lv.ahead ? later : act;
+          const k = from[r() * from.length | 0];
+          room[k]--; color[i] = queue[k]; order.push(i); gone[i] = true; left[nails[i].bi]--;
+          let f;
+          while ((f = act.findIndex(k => !room[k])) >= 0) { if (next < M) act[f] = next++; else act.splice(f, 1); }
+        }
+        const pz = { queue, color, order }, s = fresh(pz, lv);
+        if (order.every(i => open(s, i) && pull(s, i, pz)) && won(s)) return pz;
+      }
+    }
+
+    // ---------- stage ----------
+    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false;
+    function dispose(o) { o.traverse(m => { if (m.isMesh && ![headGeo, rodGeo, faceGeo, BALL, CUBE, CONE].includes(m.geometry)) m.geometry.dispose(); }); }
+    function load(no) {
+      stageNo = no; level = LEVELS[no]; run++;
+      tweens.length = 0;
+      dispose(world); world.clear();
+      house = level.build();
+      boards = []; nails = [];
+      solid(world, new THREE.CylinderGeometry(1, 1.03, .3, 64), '#86b85c', 0, -.25, 0, house.size * .82, 1, house.size * .82);
+      solid(world, CUBE, '#b9b4aa', 0, -.02, 0, house.base[0], .2, house.base[1]);
+      solid(world, CUBE, '#d8cfbd', 0, -.08, house.base[1] / 2 + .45, 1.1, .06, .7);
+      for (const [x, z, h] of [[-.62, -.42, 1.3], [.64, -.36, 1], [-.68, .28, .5], [.66, .4, .55]]) {
+        const r = house.size;
+        if (h >= 1) solid(world, CUBE, '#7a5236', x * r, .1, z * r, .16, .6, .16);
+        solid(world, h >= 1 ? CONE : BALL, '#4d8f52', x * r, h >= 1 ? .3 + h * .6 : .05, z * r, h * .5, h >= 1 ? h * 1.3 : h * .6, h * .5);
+      }
+      house.inside(world);
+      for (const [id, d] of Object.entries(house.boards)) {
+        const b = makeBoard(id, d);
+        boards.push(b); world.add(b.g);
+        for (const [x, y] of d.nails) { const n = { b, bi: boards.length - 1, x, y }; b.nails.push(n); nails.push(n); }
+      }
+      if (nails.length % PER) throw new Error(`${level.en}: ${nails.length} nails, not a multiple of ${PER}`);
+      findCovers();
+      puzzle = deal(level, level.seed);
+      nails.forEach((n, i) => {
+        n.g = new THREE.Group();
+        const c = puzzle.color[i], h = new THREE.Mesh(headGeo, nailMat[c]);
+        h.castShadow = true;
+        n.g.add(h, new THREE.Mesh(rodGeo, steel), new THREE.Mesh(faceGeo, faceMat[c]));
+        n.b.g.add(n.g);
+      });
+      yaw = .55; pitch = .38; zoom = 1; spin = 0;
+      sun.position.set(5, 9, 7);
+      moves = [];
+      reset();
+      fit();
+      document.querySelectorAll('[data-stage]').forEach(x => x.setAttribute('aria-pressed', x.dataset.stage == no));
+      say('Drag to turn. Tap a nail to pull it.', 'ドラッグで回転、釘をタップで抜けます');
+    }
+    // Puts everything where `moves` says it is; used by load, undo and restart.
+    function reset() {
+      if (raise) zoom = 1;
+      run++; tweens.length = 0; ended = false; busy = Promise.resolve(); waiting = 0; spin = 0; raise = 0;
+      document.querySelectorAll('.fly').forEach(e => e.remove());
+      state = fresh(puzzle, level);
+      moves.forEach(i => pull(state, i, puzzle));
+      boards.forEach((b, k) => { b.g.visible = state.left[k] > 0; b.g.position.copy(b.home.p); b.g.quaternion.copy(b.home.q); b.g.scale.setScalar(1); b.mat.color.copy(b.old); });
+      nails.forEach((n, i) => { n.g.visible = !state.gone[i]; n.g.position.set(n.x, n.y, n.b.t); n.g.rotation.z = 0; });
+      $('end').hidden = true; $('zoom').hidden = false;
+      drawTray(); status(); dirty = true;
+    }
+
+    // ---------- tray ----------
+    const sheetHtml = a => a ? Array.from({ length: PER }, (_, i) => `<div class="hole">${i < a.n ? head(a.c) : mark(a.c, 'ghost')}</div>`).join('') : '';
+    function drawSheet(k, a) { const e = $('sheet' + k); e.style.setProperty('--c', a ? COLORS[a.c] : 'transparent'); e.style.visibility = a ? '' : 'hidden'; e.innerHTML = sheetHtml(a); }
+    function drawNext(n) { $('nextBox').innerHTML = puzzle.queue.slice(n, n + 2).map(head).join('') || '–'; }
+    function drawTray() {
+      $('tray').style.gridTemplateColumns = `repeat(${level.sheets}, minmax(0, 1fr)) auto`;
+      $('tray').innerHTML = state.act.map((a, k) => `<div class="sheet" id="sheet${k}"></div>`).join('') + `<div class="next">${T('Next', '次')}<div id="nextBox"></div></div>`;
+      state.act.forEach((a, k) => drawSheet(k, a));
+      drawNext(state.next);
+      $('buf').innerHTML = state.buf.map(c => `<div class="hole">${c === null ? '' : head(c)}</div>`).join('');
+    }
+    function status() {
+      const n = state.gone.filter(x => !x).length;
+      $('left').innerHTML = T(`${n} nails left`, `残り ${n} 本`);
+      $('undo').disabled = !moves.length || ended === 'won';
+      $('buf').classList.toggle('warn', state.buf.filter(x => x === null).length <= 1);
+    }
+    // Resolves when an animation ends, or shortly after it should have (a hidden tab pauses animations).
+    const played = (el, keys, o) => { const a = el.animate(keys, o); return Promise.race([a.finished.catch(() => {}), wait(o.duration + 60)]); };
+    async function fly(c, from, to) {
+      const r = to.getBoundingClientRect(), e = document.createElement('div');
+      e.className = 'fly'; e.innerHTML = head(c); document.body.append(e);
+      const x = r.left + r.width / 2, y = r.top + r.height / 2;
+      await played(e, [
+        { transform: `translate(${from.x}px,${from.y}px) scale(.7)` },
+        { transform: `translate(${(from.x + x) / 2}px,${Math.min(from.y, y) * .4 + (from.y + y) * .3}px) scale(1.25)` },
+        { transform: `translate(${x}px,${y}px) scale(${r.width / 38})` }
+      ], { duration: calm ? 1 : waiting > 2 ? 130 : 260, easing: 'ease-in-out', fill: 'forwards' });
+      e.remove();
+    }
+    async function show(ev, from, id) {
+      for (const e of ev) {
+        if (id !== run) return;
+        if (e.t === 'done') {
+          const s = $('sheet' + e.k);
+          await played(s, [{ transform: 'none' }, { transform: 'scale(1.06)', offset: .3 }, { transform: 'translateY(-110%)', opacity: 0 }], { duration: calm ? 1 : waiting > 2 ? 160 : 320 });
+          if (id !== run) return;
+          drawSheet(e.k, e.c === undefined ? null : { c: e.c, n: 0 }); drawNext(e.next);
+          s.animate([{ transform: 'translateX(20%)', opacity: 0 }, { transform: 'none', opacity: 1 }], calm ? 1 : 160);
+          continue;
+        }
+        const to = e.t === 'buf' ? $('buf').children[e.j] : $('sheet' + e.k).children[e.slot];
+        let at = from;
+        if (e.t === 'move') { const b = $('buf').children[e.j], r = b.getBoundingClientRect(); at = { x: r.left + r.width / 2, y: r.top + r.height / 2 }; b.innerHTML = ''; }
+        await fly(e.c, at, to);
+        if (id !== run) return;
+        to.innerHTML = head(e.c);
+      }
+    }
+
+    // ---------- playing ----------
+    let sayTimer;
+    function say(en, ja, stay) {
+      $('say').innerHTML = T(en, ja); $('say').classList.remove('off');
+      clearTimeout(sayTimer);
+      if (!stay) sayTimer = setTimeout(() => $('say').classList.add('off'), 3200);
+    }
+    function onScreen(n) {
+      const r = cv.getBoundingClientRect(), p = n.b.g.localToWorld(V(n.x, n.y, n.b.t + .06)), q = p.clone().project(cam);
+      return { x: r.left + (q.x + 1) / 2 * r.width, y: r.top + (1 - q.y) / 2 * r.height, p };
+    }
+    function canSee(p) {
+      const d = p.clone().sub(cam.position), far = d.length();
+      ray.set(cam.position, d.normalize());
+      const h = ray.intersectObjects(boards.filter((b, k) => state.left[k]).flatMap(b => b.parts), false)[0];
+      return !h || h.distance > far - .03;
+    }
+    function tap(x, y) {
+      if (ended) return;
+      world.updateMatrixWorld(true);
+      let best = -1, bd = 30, at;
+      nails.forEach((n, i) => {
+        if (state.gone[i]) return;
+        const s = onScreen(n), d = Math.hypot(s.x - x, s.y - y);
+        if (d < bd && canSee(s.p)) { best = i; bd = d; at = s; }
+      });
+      if (best >= 0) take(best, at);
+    }
+    function take(i, at) {
+      const n = nails[i];
+      if (!open(state, i)) {
+        n.over.filter(k => state.left[k]).forEach(k => wobble(boards[k]));
+        return say('Another board is in the way. Take that off first.', '別の板がかぶさっています。先にそちらを外しましょう');
+      }
+      const ev = pull(state, i, puzzle);
+      if (!ev) { wobble(n.b); return say('The spare tray is full. Pull a nail that matches a sheet.', '仮置き場がいっぱいです。シートと同じ色の釘を抜きましょう'); }
+      moves.push(i); status();
+      const id = run;
+      tween(calm ? 1 : 200, u => { n.g.position.z = n.b.t + u * .55; n.g.rotation.z = -u * 5; }, () => { n.g.visible = false; });
+      if (!state.left[n.bi]) drop(n.b);
+      if (won(state)) ended = 'won'; else if (stuck(state, puzzle)) ended = 'stuck';
+      waiting++;
+      busy = busy.then(() => wait(calm || waiting > 2 ? 0 : 120)).then(() => id === run && show(ev, at, id)).then(() => {
+        if (id !== run) return;
+        waiting--;
+        if (!waiting && ended) finish();
+      });
+    }
+    function wobble(b) {
+      if (b.shaking) return;
+      b.shaking = true;
+      const id = run;
+      tween(320, u => { b.g.position.copy(b.home.p).add(V(Math.sin(u * 25) * .06 * (1 - u), 0, Math.sin(u * 25) * .06 * (1 - u))); }, () => { b.shaking = false; });
+      setTimeout(() => { if (id !== run) b.shaking = false; }, 400);
+    }
+    function drop(b) {
+      const out = V(0, 0, 1).applyQuaternion(b.home.q), axis = V(out.z, 0, -out.x);
+      if (axis.length() < .1) axis.set(1, 0, 0);
+      axis.normalize();
+      tween(calm ? 1 : 850, u => {
+        const v = Math.max(0, u - .2) / .8;
+        b.g.position.copy(b.home.p).addScaledVector(out, u * 1.7);
+        b.g.position.y -= v * v * (b.home.p.y + 2.5);
+        b.g.quaternion.setFromAxisAngle(axis, v * 1.3).multiply(b.home.q);
+        b.g.scale.setScalar(1 - v * v * .5);
+      }, () => { b.g.visible = false; }, calm ? 0 : 180);
+    }
+    async function finish() {
+      const id = run;
+      if (ended === 'stuck') {
+        endCard(T('Stuck!', '手詰まりです'), T('The spare tray is full and no nail matches a sheet.', '仮置き場が埋まり、シートに合う釘がありません。'), [['undo', T('Undo', '1手戻す'), 1], ['again', T('Restart', '最初から')]]);
+        return;
+      }
+      try { const d = JSON.parse(localStorage.getItem('unnailed-clear') || '[]'); if (!d.includes(stageNo)) localStorage.setItem('unnailed-clear', JSON.stringify([...d, stageNo])); } catch (e) {}
+      drawStages(); status();
+      await wait(calm ? 0 : 900);
+      if (id !== run) return;
+      // Rebuild the house, freshly painted. Attached boards come after the board they sit on.
+      boards.forEach((b, k) => {
+        if (b.d.junk) return; // makeshift repairs do not come back
+        b.mat.color.copy(b.fresh);
+        const out = V(0, 0, 1).applyQuaternion(b.home.q);
+        tween(calm ? 1 : 500, u => {
+          const e = 1 - (1 - u) ** 3;
+          b.g.visible = true; b.g.scale.setScalar(.3 + .7 * e); b.g.quaternion.copy(b.home.q);
+          b.g.position.copy(b.home.p).addScaledVector(out, (1 - e) * 2); b.g.position.y += (1 - e) * 2;
+        }, null, calm ? 0 : k * 90);
+      });
+      if (!calm) spin = .006;
+      const z0 = zoom, p0 = pitch;
+      tween(calm ? 1 : 600, u => { raise = .1 * u; zoom = z0 + (1.3 - z0) * u; pitch = p0 + (.3 - p0) * u; });
+      await wait(calm ? 0 : boards.length * 90 + 700);
+      if (id !== run) return;
+      const more = stageNo + 1 < LEVELS.length;
+      endCard(T('Good as new!', 'リフォーム完了！'), T(`All ${nails.length} nails sorted.`, `${nails.length}本の釘をすべて仕分けました。`), more ? [['nextStage', T('Next stage', '次のステージへ'), 1], ['again', T('Play again', 'もう一度')]] : [['again', T('Play again', 'もう一度'), 1]]);
+    }
+    function endCard(h, p, btns) {
+      $('say').classList.add('off'); $('zoom').hidden = true;
+      $('end').innerHTML = `<h2>${h}</h2><p>${p}</p>` + btns.map(([a, l, m]) => `<button type="button" data-act="${a}" class="${m ? 'main' : ''}">${l}</button>`).join('');
+      $('end').hidden = false;
+    }
+    const acts = {
+      undo() { if (moves.length && ended !== 'won') { moves.pop(); reset(); } },
+      again() { moves = []; reset(); },
+      nextStage() { load(stageNo + 1); }
+    };
+
+    // ---------- camera, input, drawing ----------
+    let yaw = .55, pitch = .38, zoom = 1, spin = 0, dirty = true, vy = 0, raise = 0; // raise: lifts the house above the end card
+    const tweens = [];
+    function tween(ms, f, end, delay = 0) { tweens.push({ at: performance.now() + delay, ms, f, end }); }
+    function fit() {
+      const w = cv.clientWidth, h = cv.clientHeight;
+      if (!w || !h) return;
+      gl.setPixelRatio(Math.min(devicePixelRatio || 1, 2));
+      gl.setSize(w, h, false);
+      cam.aspect = w / h; cam.updateProjectionMatrix(); dirty = true;
+    }
+    function place() {
+      const half = Math.tan(rad(16)), d = house.size * .61 / (half * Math.min(cam.aspect, 1.05)) * zoom;
+      cam.position.set(Math.sin(yaw) * Math.cos(pitch) * d, house.mid + Math.sin(pitch) * d, Math.cos(yaw) * Math.cos(pitch) * d);
+      cam.lookAt(0, house.mid, 0); cam.translateY(-raise * d); cam.updateMatrixWorld();
+    }
+    function frame(now) {
+      for (const t of [...tweens]) {
+        if (now < t.at) continue;
+        const u = Math.min(1, (now - t.at) / t.ms);
+        t.f(u); dirty = true;
+        if (u === 1) { tweens.splice(tweens.indexOf(t), 1); if (t.end) t.end(); }
+      }
+      if (spin) { yaw += spin; dirty = true; }
+      if (!fingers.size && Math.abs(vy) > .0005) { yaw += vy; vy *= .92; dirty = true; }
+      if (dirty) { dirty = false; place(); gl.render(scene, cam); }
+      requestAnimationFrame(frame);
+    }
+    const turn = (dx, dy) => { yaw -= dx; pitch = Math.max(-.12, Math.min(1.35, pitch + dy)); dirty = true; };
+    const setZoom = k => { zoom = Math.max(.45, Math.min(1.5, zoom * k)); dirty = true; };
+    const fingers = new Map();
+    let moved = 0, span = 0;
+    cv.addEventListener('pointerdown', e => {
+      cv.setPointerCapture(e.pointerId);
+      if (!fingers.size) moved = 0; else moved = 99;
+      fingers.set(e.pointerId, { x: e.clientX, y: e.clientY }); vy = 0; span = 0;
+    });
+    cv.addEventListener('pointermove', e => {
+      const f = fingers.get(e.pointerId);
+      if (!f) return;
+      const dx = e.clientX - f.x, dy = e.clientY - f.y;
+      f.x = e.clientX; f.y = e.clientY;
+      if (fingers.size > 1) {
+        const [a, b] = [...fingers.values()], s = Math.hypot(a.x - b.x, a.y - b.y);
+        if (span) setZoom(span / s);
+        span = s;
+        return;
+      }
+      moved += Math.hypot(dx, dy);
+      if (moved > 8) { spin = 0; turn(dx * .009, dy * .007); vy = calm ? 0 : -dx * .009; }
+    });
+    const lift = e => { const had = fingers.delete(e.pointerId); span = 0; if (had && e.type === 'pointerup' && moved <= 8 && !fingers.size) tap(e.clientX, e.clientY); };
+    cv.addEventListener('pointerup', lift);
+    cv.addEventListener('pointercancel', lift);
+    cv.addEventListener('keydown', e => {
+      const k = { ArrowLeft: [.15, 0], ArrowRight: [-.15, 0], ArrowUp: [0, .1], ArrowDown: [0, -.1] }[e.key];
+      if (k) { e.preventDefault(); turn(...k); }
+    });
+    document.addEventListener('click', e => {
+      const b = e.target.closest('button');
+      if (!b) return;
+      if (b.dataset.z) setZoom(+b.dataset.z);
+      if (b.dataset.stage) load(+b.dataset.stage);
+      if (b.dataset.act) acts[b.dataset.act]();
+      if (b.dataset.setLang) { try { localStorage.setItem('lang', b.dataset.setLang); } catch (err) {} setLang(b.dataset.setLang); }
+    });
+    $('undo').addEventListener('click', acts.undo);
+    $('again').addEventListener('click', acts.again);
+    function setLang(l) {
+      document.documentElement.setAttribute('data-lang', l); document.documentElement.lang = l;
+      document.querySelectorAll('[data-set-lang]').forEach(b => b.setAttribute('aria-pressed', b.dataset.setLang === l));
+    }
+    function drawStages() {
+      let done = [];
+      try { done = JSON.parse(localStorage.getItem('unnailed-clear') || '[]'); } catch (e) {}
+      $('stages').innerHTML = LEVELS.map((l, i) => `<button type="button" data-stage="${i}" aria-pressed="${i === stageNo}">${T(l.en, l.ja)}${done.includes?.(i) ? '<i aria-label="cleared">✓</i>' : ''}</button>`).join('');
+    }
+    setLang(document.documentElement.getAttribute('data-lang'));
+    drawStages();
+    load(0);
+    const sized = new ResizeObserver(fit);
+    sized.observe($('view'));
+    requestAnimationFrame(frame);
+    /*TEST*/
+  }
+  </script>
+</body>
+</html>
