@@ -910,7 +910,7 @@
       const n = nails[i];
       if (!open(state, i)) {
         n.over.filter(k => state.left[k]).forEach(k => wobble(boards[k]));
-        if (n.above?.some(k => state.left[k])) return say('That nail is inside. Take off what is above it first.', '中の釘です。真上の屋根や床を外すと届きます');
+        if (n.above?.some(k => state.left[k])) return say('Take off the roof or floor above it first.', '外の屋根や床を外さないと抜けません');
         return say('Another board is in the way. Take that off first.', '別の板がかぶさっています。先にそちらを外しましょう');
       }
       const ev = pull(state, i, puzzle);
