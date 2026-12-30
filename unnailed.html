@@ -54,9 +54,9 @@
     .lang button[aria-pressed="true"] { background: var(--accent); color: var(--surface); }
     .head { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; margin: 14px 0 12px; }
     h1 { font-size: 2rem; line-height: 1.05; letter-spacing: -.02em; margin: 0; }
-    .stages { width: 100%; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+    .stages { width: 100%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 5px; }
     .stages button { min-height: 44px; padding: 6px 2px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); }
-    .stages button { position: relative; line-height: 1.2; font-size: .92rem; }
+    .stages button { position: relative; line-height: 1.2; font-size: clamp(.76rem, 3.5vw, .92rem); }
     .stages i { position: absolute; right: -4px; top: -6px; width: 20px; height: 20px; border-radius: 50%; background: #f0ae1e; color: #1d1f1e; font: 700 13px/20px var(--font-body); }
     .stages button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: var(--surface); font-weight: 600; }
 
@@ -174,7 +174,8 @@
       { build: dogHouse, en: 'Doghouse', ja: '犬小屋', colors: 4, sheets: 2, slots: 5, ahead: .3, seed: 18, hard: { colors: 5, sheets: 1, slots: 4, deep: 4, ahead: .7, dig: true, seed: 47 } },
       { build: cottage, en: 'House', ja: '一軒家', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 27, hard: { sheets: 1, slots: 4, deep: 4, ahead: .7, dig: true, seed: 226 } },
       { build: twoStorey, en: 'Two floors', ja: '二階建て', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26, hard: { sheets: 1, slots: 4, deep: 4, ahead: .7, dig: true, seed: 273 } },
-      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26, hard: { sheets: 1, slots: 4, deep: 3, ahead: .7, dig: true, seed: 63 } }
+      { build: fort, en: 'Fort', ja: '砦', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26, hard: { sheets: 1, slots: 4, deep: 3, ahead: .7, dig: true, seed: 63 } },
+      { build: castle, en: 'Castle', ja: 'お城', colors: 6, sheets: 2, slots: 5, ahead: .45, seed: 26, hard: { sheets: 1, slots: 4, deep: 4, ahead: .3, dig: true, seed: 15036 } }
     ];
     const PER = 3; // nails per sheet
     const PEEKS = 3; // uses of see-through per stage
@@ -198,6 +199,9 @@
     // or [x, y, 1] on the inner face. `room: true` marks a board inside the house. Both kinds can be pulled
     // as soon as whatever is straight above them (roof, upper floor) is gone, even if the walls still stand.
     // `lips` are extra boxes [x, y, z, width, height, depth] that belong to the board, and can cover nails too.
+    // `round` makes a curved board instead: { shell: [radius, height, half angle] } is a piece of a round wall, and
+    // { spin: [[r, y], ...], at: [x, y, z] } turns an outline round an upright axis. Nails go on its middle line, x = 0.
+    // A house can set `near`: only boards closer than that to a nail's head keep it shut.
     // `deco` draws things that come off with the board but never cover a nail.
     function shell(W, H, R, D, paint) {
       const t = .16, s = Math.atan2(R, W / 2), L = W / 2 / Math.cos(s) + .35, Z = D + 2 * t + .5, deg = s * 180 / Math.PI;
@@ -307,7 +311,7 @@
       return { boards: b, base: [5.1, 4.5], inside: kitchen, size: 6.7, mid: 2.75 };
     }
     // Towers hold the ends of the outer walls, the outer walls hide the low nails of the keep.
-    function castle() {
+    function fort() {
       const { L, Z, ...keep } = shell(2.6, 2.5, 1.2, 2.4, { wall: '#e8dcc6', roof: '#7a5bb5', trim: '#e7c35a' }), b = {}, stone = '#b7b9c4', A = 2.3;
       const teeth = [[-2.12, 0], [2.12, 0]];
       for (let i = 0; i < 5; i++) { const x = 2.12 - i * .942; teeth.push([x, 1.8], [x - .471, 1.8]); if (i < 4) teeth.push([x - .471, 1.55], [x - .942, 1.55]); }
@@ -342,6 +346,72 @@
       return { boards: b, base: [6.2, 6.2], inside: throne, size: 7.3, mid: 1.55 };
     }
 
+    // A pointed roof: its frame leans on the slope that faces `ry`, so nails can sit there.
+    function cone(x, y, z, R, H, ry, skirt, more) {
+      const a = rad(ry), e = .12;
+      return { round: { spin: [[0, H], [R, 0], [R, -skirt], [R - e, -skirt], [R - e, 0], [0, H - .2]], at: [x, y, z] },
+        p: [x + Math.sin(a) * R, y, z + Math.cos(a) * R], ry, rx: -Math.atan2(R, H) * 180 / Math.PI, t: .02, ...more };
+    }
+    // Three storeys, each under the floor of the next; the outer walls hang between four round towers.
+    function castle() {
+      const b = {}, stone = '#c9c6c4', pale = '#fbf1dc', blue = '#2a6fd0', gold = '#e7c35a', red = '#d95d4a', A = 2.6, sides = ['front', 'right', 'back', 'left'];
+      const teeth = [[-2.35, 0], [2.35, 0]];
+      for (let i = 0; i < 6; i++) { const x = 2.35 - i * .855; teeth.push([x, 1.72], [x - .425, 1.72]); if (i < 5) teeth.push([x - .425, 1.48], [x - .855, 1.48]); }
+      sides.forEach((k, i) => {
+        const a = i * Math.PI / 2, s = Math.round(Math.sin(a)), c = Math.round(Math.cos(a));
+        b[k] = { pts: teeth, p: [s * (A - .08), 0, c * (A - .08)], ry: i * 90, paint: stone, brick: true, nails: [[-2.18, .8], [2.18, .8], i ? [0, .82] : [0, 1.28]] };
+        if (i) b['shield' + k] = { on: k, at: [0, .82], pts: [[-.5, .5], [-.5, -.1], [0, -.6], [.5, -.1], [.5, .5]], paint: ['', red, blue, gold][i], nails: i > 1 ? [[0, .1]] : [[-.24, .2], [.24, .2]] };
+        const x = (s + c) * A, z = (c - s) * A, out = i * 90 + 45, o = rad(out), Ri = .5;
+        b['tower' + k] = { round: { shell: [Ri, 2.7, 122] }, t: .14, p: [x + Math.sin(o) * Ri, 0, z + Math.cos(o) * Ri], ry: out, paint: stone, brick: true, nails: [[0, 2.45], [0, 2.1, 1]] };
+        b['turret' + k] = { round: { shell: [Ri, 2.7, 58] }, t: .14, p: [x - Math.sin(o) * Ri, 0, z - Math.cos(o) * Ri], ry: out + 180, paint: stone, brick: true, nails: [[0, 2]] };
+        b['cone' + k] = cone(x, 2.7, z, .84, 1.5, out, .42, { paint: blue, nails: [[0, .7]], flag: true });
+      });
+      b.front.hole = [0, .1, 1, 1.02, 1];
+      b.gate = { on: 'front', at: [0, .76], w: 1.24, h: 1.42, paint: '#8a5a33', nails: [[0, .35], [0, -.35]] };
+      const gaps = [];
+      for (const x of [-.6, -.3, 0, .3]) for (const y of [-.7, -.35, 0, .35]) gaps.push([x + .05, y + .05, .2, .25]);
+      b.grille = { on: 'gate', at: [0, 0], w: 1.5, h: 1.6, t: .08, paint: '#5d6470', holes: gaps, nails: [[-.63, .72], [.63, .72]] };
+      b.bridge = { w: 1.3, h: 1.5, t: .1, p: [0, .06, 3.62], rx: -90, paint: '#c79a68', nails: [[-.42, .1], [.42, .1]] };
+
+      const flat = (w, h) => [[-w / 2, 0], [w / 2, 0], [w / 2, h], [-w / 2, h]];
+      // One storey: four walls whose ledges hold down the floor they stand on.
+      const storey = (n, y, W, H, nails, extra = {}) => sides.forEach((k, i) => {
+        const a = i * Math.PI / 2, s = Math.round(Math.sin(a)), c = Math.round(Math.cos(a)), d = W / 2 - .16, w = i % 2 ? W - .32 : W;
+        b[k + n] = { pts: flat(w, H), p: [s * d, y, c * d], ry: i * 90, paint: pale, brick: true, lips: n > 1 ? [[0, .1, -.2, W - .7, .18, .4]] : [], nails: nails.map(q => [...q]), ...extra[k] };
+      });
+      const floor = (w, y, nails, deco) => {
+        const e = w / 2 - .05, lips = [[0, e], [0, -e], [e, 0], [-e, 0]].map(([x, z]) => [x, z, -.21, x ? .1 : w, x ? w : .1, .42]);
+        for (let i = 0; i < 5; i++) { const u = -e + i * e / 2; lips.push([u, e, .25, .2, .1, .2], [u, -e, .25, .2, .1, .2]); if (i % 4) lips.push([e, u, .25, .1, .2, .2], [-e, u, .25, .1, .2, .2]); }
+        return { w, h: w, p: [0, y, 0], rx: -90, paint: '#b08d62', lips, nails, deco };
+      };
+      const slit = [0, .45, .26, .55, 1];
+      storey(1, 0, 2.8, 1.5, [[-1, 1.28], [1, 1.28]], {
+        front: { hole: [0, .1, .7, .85, 1], nails: [[-1, 1.28], [1, 1.28], [0, 1.1]] },
+        left: { hole: slit, nails: [[-1, 1.28], [1, 1.28], [.7, 1, 1]] }, right: { hole: slit, nails: [[-1, 1.28], [1, 1.28], [.5, 1, 1]] }
+      });
+      b.door = { on: 'front1', at: [0, .66], w: .96, h: 1.2, paint: red, nails: [[0, .18], [0, -.3]] };
+      b.floor2 = floor(3.1, 1.5, [[.64, 0], [-.64, 0], [0, .64], [0, -.64]], chamber);
+      storey(2, 1.66, 2.1, 1.3, [[-.68, 1.08], [.68, 1.08]], {
+        front: { hole: [0, .35, .5, .7, 1] }, back: { hole: slit },
+        left: { hole: slit, nails: [[-.68, 1.08], [.68, 1.08], [.55, .8, 1]] }, right: { hole: slit, nails: [[-.68, 1.08], [.68, 1.08], [.55, .8, 1]] }
+      });
+      b.floor3 = floor(2.4, 2.96, [[0, .37], [0, -.37], [.37, 0], [-.37, 0]]);
+      storey(3, 3.12, 1.5, 1, [[-.42, .78], [.42, .78]]);
+      for (const k of sides) b[k + 3].hole = [0, .3, .3, .5, 1];
+      // The spire: four leaning triangles under a gilded tip.
+      const e = 1.06, H = 1.75, S = Math.hypot(e, H), y3 = 3.76;
+      sides.forEach((k, i) => {
+        const a = i * Math.PI / 2;
+        b['spire' + k] = { pts: [[-e, 0], [e, 0], [0, S]], t: .1, p: [Math.sin(a) * e, y3, Math.cos(a) * e], ry: i * 90, rx: -Math.atan2(e, H) * 180 / Math.PI, paint: blue, nails: [[0, .42], [0, 1.5]] };
+      });
+      b.tip = cone(0, y3 + 1.12, 0, .6, 1.05, 30, .1, { paint: gold, nails: [[0, .45]], flag: true });
+      b.hatch = { room: true, w: 1.3, h: .96, t: .08, p: [0, .46, .45], rx: -90, paint: '#a5714a', nails: [[-.35, 0], [.35, 0]], deco: g => {
+        for (const s of [-1, 1]) { solid(g, CUBE, '#8a5a33', 0, s * .45, -.2, 1.3, .06, .38); solid(g, CUBE, '#8a5a33', s * .62, 0, -.2, .06, .9, .38); }
+      } };
+      b.carpet = { room: true, on: 'hatch', at: [0, 0], w: 1.12, h: .6, t: .05, paint: red, nails: [[-.35, 0], [.35, 0]] };
+      return { boards: b, base: [6.9, 6.9], inside: court, size: 8.3, mid: 2.35, near: .5 };
+    }
+
     // ---------- three.js scene ----------
     const cv = $('cv');
     let gl;
@@ -355,7 +425,7 @@
     sun.castShadow = true;
     sun.shadow.mapSize.set(1024, 1024);
     sun.shadow.normalBias = .04;
-    Object.assign(sun.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6, near: 1, far: 30 });
+    Object.assign(sun.shadow.camera, { left: -7, right: 7, top: 7, bottom: -7, near: 1, far: 30 });
     scene.add(sun, sun.target);
 
     const V = (x, y, z) => new THREE.Vector3(x, y, z), rad = d => d * Math.PI / 180;
@@ -492,13 +562,57 @@
       for (let i = 0; i < 6; i++) solid(g, BALL, '#f0ae1e', .6 + i % 3 * .12, 1.11, .35 + i % 2 * .3, .08, .06, .08);
     }
 
+    function chamber(b) {
+      const g = new THREE.Group(); g.rotation.x = Math.PI / 2; g.position.z = .16; b.add(g);
+      solid(g, CUBE, '#8a5a33', 0, .1, 0, .62, .2, .7);
+      solid(g, CUBE, '#f3efe6', 0, .22, 0, .56, .1, .64);
+      const c = cat(g, -.06, .27, 0, '#e0924a'); c.scale.setScalar(.7);
+    }
+    function court(g) {
+      solid(g, CUBE, '#6fb4d6', 0, -.11, 0, 8.5, .06, 8.5);
+      solid(g, CUBE, '#c9bfae', 0, .09, 0, 2.6, .04, 2.6);
+      // throne, and the hoard under the platform in front of it
+      solid(g, CUBE, '#e7c35a', 0, .4, -.72, .9, .6, .5);
+      solid(g, CUBE, '#e7c35a', 0, .85, -.95, .9, .8, .1);
+      const c = cat(g, -.14, .7, -.68, '#f1ece2');
+      solid(c, new THREE.CylinderGeometry(1, .8, 1, 8), '#f0ae1e', .36, .58, .08, .11, .12, .11);
+      for (let i = 0; i < 16; i++) solid(g, BALL, i % 5 ? '#f0ae1e' : ['#e8483a', '#2f7de6', '#2fa66a', '#ea62a8'][i / 5 | 0], -.45 + i % 6 * .18, .17 + (i % 3) * .05, .2 + (i * 7 % 5) * .12, .09, .07, .09);
+      // courtyard: a well, hay and barrels
+      solid(g, new THREE.CylinderGeometry(1, 1, 1, 20), '#a9a49c', 1.95, .22, 1.3, .3, .3, .3);
+      solid(g, CUBE, '#5b3f2b', 1.95, .6, 1.3, .06, .7, .06); solid(g, CONE, '#c8553d', 1.95, 1.05, 1.3, .4, .3, .4);
+      solid(g, CUBE, '#e0b95a', -1.95, .25, -.9, .6, .34, .8); solid(g, CUBE, '#e0b95a', -1.95, .5, -1, .5, .2, .5);
+      for (const z of [.7, 1.1]) solid(g, new THREE.CylinderGeometry(1, 1, 1, 16), '#8a5a33', -2, .28, z, .17, .4, .17);
+      // each tower keeps something
+      for (const [i, x, z] of [[0, 1, 1], [1, 1, -1], [2, -1, -1], [3, -1, 1]]) {
+        solid(g, new THREE.CylinderGeometry(1, 1, 1, 24), '#8a5a33', x * 2.6, .7, z * 2.6, .13, 1.3, .13);
+        if (i % 2) owl(g, x * 2.6, 1.35, z * 2.6, x); else { solid(g, CUBE, '#8a5a33', x * 2.6, 1.5, z * 2.6, .34, .3, .3); solid(g, BALL, '#e8483a', x * 2.6, 1.7, z * 2.6, .1, .1, .1); }
+      }
+    }
+    function owl(g, x, y, z, s) {
+      const o = new THREE.Group(); o.position.set(x, y, z); o.rotation.y = -s * .8; g.add(o);
+      solid(o, BALL, '#9a7450', 0, .22, 0, .2, .25, .18);
+      for (const k of [-1, 1]) { solid(o, BALL, '#fff6df', k * .08, .32, .13, .07, .07, .05); solid(o, BALL, '#2b211b', k * .08, .32, .175, .03, .03, .02); solid(o, CONE, '#9a7450', k * .11, .48, .02, .05, .12, .05); }
+      solid(o, CONE, '#f0ae1e', 0, .25, .18, .03, .07, .03);
+    }
+
     const world = new THREE.Group(); scene.add(world);
     let house, boards, nails, puzzle, level, stageNo = 0;
     const WEATHER = new THREE.Color('#8f8577');
 
+    function roundGeometry(d, g) {
+      if (d.round.shell) {
+        const [R, H, half] = d.round.shell, a = -Math.PI / 2 - rad(half), z = -Math.PI / 2 + rad(half), s = new THREE.Shape();
+        s.absarc(0, R, R + d.t, a, z, false); s.absarc(0, R, R, z, a, true); s.closePath();
+        return new THREE.ExtrudeGeometry(s, { depth: H, bevelEnabled: false, curveSegments: 28 }).rotateX(-Math.PI / 2);
+      }
+      g.updateMatrix();
+      const pts = [...d.round.spin, d.round.spin[0]].reverse().map(q => new THREE.Vector2(...q));
+      return new THREE.LatheGeometry(pts, 36).translate(...d.round.at).applyMatrix4(g.matrix.clone().invert());
+    }
     function makeBoard(id, d) {
       const t = d.t || (d.on ? .12 : .16), g = new THREE.Group(), bev = .02;
-      const pts = d.pts || [[-d.w / 2, -d.h / 2], [d.w / 2, -d.h / 2], [d.w / 2, d.h / 2], [-d.w / 2, d.h / 2]];
+      if (!d.on) { g.position.set(...d.p); g.rotation.set(rad(d.rx || 0), rad(d.ry || 0), 0, 'YXZ'); }
+      const pts = d.pts || d.round && [[0, 0], [1, 0], [0, 1]] || [[-d.w / 2, -d.h / 2], [d.w / 2, -d.h / 2], [d.w / 2, d.h / 2], [-d.w / 2, d.h / 2]];
       const shape = new THREE.Shape(pts.map(p => new THREE.Vector2(...p)));
       for (const [x, y, w, h, arch] of d.holes || (d.hole ? [d.hole] : [])) {
         const p = new THREE.Path();
@@ -508,7 +622,7 @@
         p.closePath();
         shape.holes.push(p);
       }
-      const geo = new THREE.ExtrudeGeometry(shape, { depth: t - 2 * bev, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 1, curveSegments: 16 }).translate(0, 0, bev);
+      const geo = d.round ? roundGeometry(d, g) : new THREE.ExtrudeGeometry(shape, { depth: t - 2 * bev, bevelSize: bev, bevelThickness: bev, bevelOffset: -bev, bevelSegments: 1, curveSegments: 16 }).translate(0, 0, bev);
       const fresh = new THREE.Color(d.paint), old = fresh.clone().lerp(WEATHER, .42);
       const mat = new THREE.MeshStandardMaterial({ color: old, map: d.brick ? brick : wood, roughness: .9 });
       const parts = [new THREE.Mesh(geo, mat)];
@@ -520,13 +634,19 @@
       const b = { id, d, t, g, mat, fresh, old, parts, nails: [], home: null };
       for (const m of parts) { m.castShadow = m.receiveShadow = true; m.userData.b = b; g.add(m); }
       if (d.deco) d.deco(g);
+      if (d.flag) {
+        // Stands on the tip, upright although the board's frame leans.
+        const f = new THREE.Group(), [x, y, z] = d.round.at, top = d.round.spin[0][1];
+        solid(f, CUBE, '#7a5236', 0, .3, 0, .05, .75, .05); solid(f, CUBE, '#d95d4a', .24, .5, 0, .44, .26, .03);
+        g.updateMatrix();
+        f.position.set(x, y + top, z); f.updateMatrix(); f.matrix.premultiply(g.matrix.clone().invert()).decompose(f.position, f.quaternion, f.scale);
+        g.add(f);
+      }
       if (d.on) {
         const o = boards.find(x => x.id === d.on);
         g.position.set(d.at[0], d.at[1], o.t + .01); g.rotation.z = rad(d.rz || 0);
         g.updateMatrix(); o.g.updateMatrix();
         g.matrix.premultiply(o.g.matrix).decompose(g.position, g.quaternion, g.scale);
-      } else {
-        g.position.set(...d.p); g.rotation.set(rad(d.rx || 0), rad(d.ry || 0), 0, 'YXZ');
       }
       b.home = { p: g.position.clone(), q: g.quaternion.clone() };
       return b;
@@ -554,7 +674,7 @@
           const up = [...new Set(ray.intersectObjects(meshes, false).map(h => h.object.userData.b).filter(b => b !== n.b).map(b => boards.indexOf(b)))];
           n.above = up.filter(k => !boards[k].d.room);
           n.over = [...new Set([...near, ...up])];
-        } else n.over = [...over];
+        } else n.over = [...over].filter(k => !house.near || gap[k] < house.near);
       }
       boards.forEach(b => { b.mat.side = THREE.FrontSide; });
     }
@@ -632,10 +752,10 @@
     }
 
     // ---------- stage ----------
-    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false, hard = false, told = false; // told: the "look inside" hint has been shown
+    let state, moves, busy = Promise.resolve(), run = 0, waiting = 0, ended = false, hard = false;
     function dispose(o) { o.traverse(m => { if (m.isMesh && ![headGeo, rodGeo, faceGeo, BALL, CUBE, CONE].includes(m.geometry)) m.geometry.dispose(); }); }
     function load(no) {
-      stageNo = no; level = { ...LEVELS[no], ...(hard ? LEVELS[no].hard : {}) }; run++; told = false;
+      stageNo = no; level = { ...LEVELS[no], ...(hard ? LEVELS[no].hard : {}) }; run++;
       tweens.length = 0;
       dispose(world); world.clear();
       house = level.build();
@@ -790,7 +910,7 @@
       const n = nails[i];
       if (!open(state, i)) {
         n.over.filter(k => state.left[k]).forEach(k => wobble(boards[k]));
-        if (n.above?.some(k => state.left[k])) return say('That nail is inside. Take off what is above it first.', '家の中の釘です。真上の屋根や床を外すと届きます');
+        if (n.above?.some(k => state.left[k])) return say('That nail is inside. Take off what is above it first.', '中の釘です。真上の屋根や床を外すと届きます');
         return say('Another board is in the way. Take that off first.', '別の板がかぶさっています。先にそちらを外しましょう');
       }
       const ev = pull(state, i, puzzle);
@@ -800,8 +920,6 @@
       const id = run;
       tween(calm ? 1 : 200, u => { n.g.position.z = n.z + n.s * u * .55; n.g.rotation.z = -u * 5; }, () => { n.g.visible = false; });
       if (!state.left[n.bi]) drop(n.b);
-      // Said once per stage, when the first piece of roof opens the house.
-      if (!told && !state.left[n.bi] && nails.some((m, j) => !state.gone[j] && m.above?.includes(n.bi) && open(state, j))) { told = true; say('You can reach inside now. Look for nails in there!', '家の中に手が届くようになりました。中の釘も抜けます'); }
       if (won(state)) ended = 'won'; else if (stuck(state, puzzle)) ended = 'stuck';
       waiting++;
       busy = busy.then(() => wait(calm || waiting > 2 ? 0 : 120)).then(() => id === run && show(ev, at, id)).then(() => {
