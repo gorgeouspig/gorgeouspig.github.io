@@ -1,0 +1,432 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>東京 昼と夜</title>
+<style>
+  html, body { margin: 0; padding: 0; overflow: hidden; background: #000; }
+  #info {
+    position: fixed; left: 16px; bottom: 14px;
+    font-family: -apple-system, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    color: rgba(255,255,255,0.78); font-size: 13px; letter-spacing: .04em;
+    text-shadow: 0 1px 4px rgba(0,0,0,.6); pointer-events: none; z-index: 10;
+  }
+  #clock {
+    position: fixed; right: 18px; top: 14px;
+    font-family: "Courier New", monospace; font-weight: bold;
+    color: rgba(255,255,255,0.9); font-size: 22px;
+    text-shadow: 0 1px 6px rgba(0,0,0,.7); z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<div id="clock">--:--</div>
+<div id="info">東京 — 昼と夜の移り変わり</div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  "use strict";
+
+  // ---------- Renderer / Scene / Camera ----------
+  const renderer = new THREE.WebGLRenderer({ antialias: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  document.body.appendChild(renderer.domElement);
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.FogExp2(0x9fb8d0, 0.0016);
+
+  const camera = new THREE.PerspectiveCamera(55, window.innerWidth / window.innerHeight, 0.5, 4000);
+
+  // ---------- Lights ----------
+  const hemi = new THREE.HemisphereLight(0xffffff, 0x303040, 0.6);
+  scene.add(hemi);
+
+  const sun = new THREE.DirectionalLight(0xffffff, 1.0);
+  sun.castShadow = true;
+  sun.shadow.mapSize.set(2048, 2048);
+  sun.shadow.camera.near = 1;
+  sun.shadow.camera.far = 2000;
+  const sc = sun.shadow.camera;
+  sc.left = -700; sc.right = 700; sc.top = 700; sc.bottom = -700;
+  scene.add(sun);
+  scene.add(sun.target);
+
+  const ambient = new THREE.AmbientLight(0x404050, 0.4);
+  scene.add(ambient);
+
+  // ---------- Sky dome (vertex gradient, recolored each frame) ----------
+  const skyGeo = new THREE.SphereGeometry(2500, 32, 20);
+  const skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    uniforms: {
+      topColor: { value: new THREE.Color(0x0a1030) },
+      midColor: { value: new THREE.Color(0x335080) },
+      botColor: { value: new THREE.Color(0xdfe8f0) },
+      offset: { value: 300.0 }
+    },
+    vertexShader: `
+      varying vec3 vW;
+      void main(){ vW = (modelMatrix * vec4(position,1.0)).xyz;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }
+    `,
+    fragmentShader: `
+      uniform vec3 topColor, midColor, botColor; uniform float offset;
+      varying vec3 vW;
+      void main(){
+        float h = normalize(vW + vec3(0.0, offset, 0.0)).y;
+        vec3 col;
+        if (h > 0.0) col = mix(midColor, topColor, pow(clamp(h,0.0,1.0), 0.6));
+        else col = mix(midColor, botColor, clamp(-h*2.5,0.0,1.0));
+        gl_FragColor = vec4(col, 1.0);
+      }
+    `
+  });
+  scene.add(new THREE.Mesh(skyGeo, skyMat));
+
+  // ---------- Sun & Moon sprites ----------
+  function glowTexture(r, g, b) {
+    const s = 128, cv = document.createElement('canvas');
+    cv.width = cv.height = s;
+    const ctx = cv.getContext('2d');
+    const grd = ctx.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
+    grd.addColorStop(0.0, `rgba(${r},${g},${b},1)`);
+    grd.addColorStop(0.25, `rgba(${r},${g},${b},0.9)`);
+    grd.addColorStop(0.5, `rgba(${r},${g},${b},0.3)`);
+    grd.addColorStop(1.0, `rgba(${r},${g},${b},0)`);
+    ctx.fillStyle = grd; ctx.fillRect(0, 0, s, s);
+    return new THREE.CanvasTexture(cv);
+  }
+  const sunSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(255, 240, 200), transparent: true, depthWrite: false, fog: false }));
+  sunSprite.scale.set(260, 260, 1);
+  scene.add(sunSprite);
+
+  const moonSprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTexture(220, 230, 255), transparent: true, depthWrite: false, fog: false }));
+  moonSprite.scale.set(160, 160, 1);
+  scene.add(moonSprite);
+
+  // ---------- Stars ----------
+  const starGeo = new THREE.BufferGeometry();
+  const starCount = 1400, starPos = new Float32Array(starCount * 3);
+  for (let i = 0; i < starCount; i++) {
+    const v = new THREE.Vector3();
+    do { v.set(Math.random()*2-1, Math.random(), Math.random()*2-1); } while (v.length() < 0.2);
+    v.normalize().multiplyScalar(2200);
+    starPos[i*3] = v.x; starPos[i*3+1] = v.y; starPos[i*3+2] = v.z;
+  }
+  starGeo.setAttribute('position', new THREE.BufferAttribute(starPos, 3));
+  const starMat = new THREE.PointsMaterial({ color: 0xffffff, size: 6, transparent: true, opacity: 0, fog: false, sizeAttenuation: true });
+  const stars = new THREE.Points(starGeo, starMat);
+  scene.add(stars);
+
+  // ---------- Ground ----------
+  const ground = new THREE.Mesh(
+    new THREE.PlaneGeometry(6000, 6000),
+    new THREE.MeshLambertMaterial({ color: 0x2a2e33 })
+  );
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.2;
+  ground.receiveShadow = true;
+  scene.add(ground);
+
+  // ---------- City ----------
+  const city = new THREE.Group();
+  scene.add(city);
+
+  // Window emissive texture generator (lit windows on dark facade)
+  function windowTexture(cols, rows) {
+    const cw = 16, ch = 22, cv = document.createElement('canvas');
+    cv.width = cols * cw; cv.height = rows * ch;
+    const ctx = cv.getContext('2d');
+    ctx.fillStyle = '#05070c'; ctx.fillRect(0, 0, cv.width, cv.height);
+    for (let y = 0; y < rows; y++) {
+      for (let x = 0; x < cols; x++) {
+        if (Math.random() < 0.55) {
+          const warm = Math.random() < 0.7;
+          ctx.fillStyle = warm
+            ? `rgba(255,${200 + Math.random()*40|0},${120 + Math.random()*60|0},1)`
+            : `rgba(${160+Math.random()*60|0},${200+Math.random()*40|0},255,1)`;
+          ctx.fillRect(x*cw + 3, y*ch + 3, cw - 6, ch - 7);
+        }
+      }
+    }
+    const tex = new THREE.CanvasTexture(cv);
+    return tex;
+  }
+
+  // precreate a handful of window textures to reuse
+  const winTex = [];
+  for (let i = 0; i < 8; i++) winTex.push(windowTexture(6, 14));
+
+  const facadeColors = [0x3b4758, 0x4a5262, 0x55606e, 0x3f4a55, 0x606a78, 0x2e3a48];
+  const buildings = [];
+  const beacons = [];
+
+  const GRID = 26, SPACING = 42, roadEvery = 4;
+  for (let gx = -GRID/2; gx < GRID/2; gx++) {
+    for (let gz = -GRID/2; gz < GRID/2; gz++) {
+      // leave roads
+      if (gx % roadEvery === 0 || gz % roadEvery === 0) continue;
+      const cx = gx * SPACING + (Math.random()-0.5) * 6;
+      const cz = gz * SPACING + (Math.random()-0.5) * 6;
+      const dist = Math.sqrt(cx*cx + cz*cz);
+      // central skyscrapers taller
+      const centerBoost = Math.max(0, 1 - dist / 420);
+      let h = 20 + Math.random() * 60 + centerBoost * centerBoost * 260;
+      const w = 16 + Math.random() * 14;
+      const d = 16 + Math.random() * 14;
+
+      const facadeColor = facadeColors[(Math.random()*facadeColors.length)|0];
+      const tex = winTex[(Math.random()*winTex.length)|0];
+
+      const mat = new THREE.MeshPhongMaterial({
+        color: facadeColor,
+        emissive: 0xffffff,
+        emissiveMap: tex,
+        emissiveIntensity: 0.0,
+        shininess: 30,
+        specular: 0x222233
+      });
+
+      const geo = new THREE.BoxGeometry(w, h, d);
+      // map window texture per face, scaled by height
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(cx, h/2, cz);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      city.add(mesh);
+      buildings.push(mesh);
+
+      // rooftop detail on tall buildings
+      if (h > 140 && Math.random() < 0.7) {
+        const rt = new THREE.Mesh(
+          new THREE.BoxGeometry(w*0.3, 8 + Math.random()*16, d*0.3),
+          new THREE.MeshPhongMaterial({ color: 0x2a2f38 })
+        );
+        rt.position.set(cx, h + (rt.geometry.parameters.height)/2, cz);
+        rt.castShadow = true;
+        city.add(rt);
+        // blinking red beacon
+        const beacon = new THREE.Mesh(
+          new THREE.SphereGeometry(1.6, 8, 8),
+          new THREE.MeshBasicMaterial({ color: 0xff2200 })
+        );
+        beacon.position.set(cx, h + rt.geometry.parameters.height, cz);
+        beacon.userData.blink = Math.random() * Math.PI * 2;
+        city.add(beacon);
+        beacons.push(beacon);
+      }
+    }
+  }
+
+  // ---------- Tokyo Tower style landmark at center ----------
+  (function landmark() {
+    const g = new THREE.Group();
+    const col = 0xff5522;
+    const mat = new THREE.MeshPhongMaterial({ color: col, emissive: 0x220600, shininess: 60 });
+    // four tapering legs approximated by a cone frame
+    const tower = new THREE.Mesh(new THREE.ConeGeometry(34, 180, 4, 1, true), mat);
+    tower.position.y = 90; tower.castShadow = true;
+    g.add(tower);
+    const mid = new THREE.Mesh(new THREE.ConeGeometry(12, 90, 4, 1), mat);
+    mid.position.y = 180 + 45; g.add(mid);
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 2.5, 70, 8), mat);
+    spire.position.y = 180 + 90 + 35; g.add(spire);
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(44, 14, 44), new THREE.MeshPhongMaterial({ color: 0x555a66 }));
+    deck.position.y = 96; g.add(deck);
+    g.position.set(-SPACING*1.5, 0, SPACING*1.5);
+    scene.add(g);
+    window.__landmarkSpireTop = new THREE.Vector3(g.position.x, 335, g.position.z);
+  })();
+
+  // ---------- Car headlight streams along roads ----------
+  const cars = [];
+  const carGeo = new THREE.BoxGeometry(3, 1.5, 6);
+  function makeCar(color) {
+    return new THREE.Mesh(carGeo, new THREE.MeshBasicMaterial({ color }));
+  }
+  const roadCoords = [];
+  for (let g = -GRID/2; g < GRID/2; g++) {
+    if (g % roadEvery === 0) roadCoords.push(g * SPACING);
+  }
+  for (let i = 0; i < 90; i++) {
+    const horizontal = Math.random() < 0.5;
+    const line = roadCoords[(Math.random()*roadCoords.length)|0];
+    const white = Math.random() < 0.5;
+    const car = makeCar(white ? 0xffffdd : 0xff3322);
+    const dir = Math.random() < 0.5 ? 1 : -1;
+    car.userData = {
+      horizontal, line, dir,
+      pos: (Math.random()*2-1) * GRID/2 * SPACING,
+      speed: 60 + Math.random()*80,
+      lane: (white ? 1 : -1) * 4
+    };
+    scene.add(car);
+    cars.push(car);
+  }
+
+  // rain? no. Keep airplanes/blimp for fun
+  const blimp = new THREE.Group();
+  {
+    const body = new THREE.Mesh(new THREE.SphereGeometry(14, 16, 12), new THREE.MeshPhongMaterial({ color: 0xdddddd, emissive: 0x111111 }));
+    body.scale.set(1, 0.5, 0.5);
+    blimp.add(body);
+    const fin = new THREE.Mesh(new THREE.ConeGeometry(5, 12, 4), new THREE.MeshPhongMaterial({ color: 0xcc3333 }));
+    fin.rotation.z = Math.PI/2; fin.position.x = -15; blimp.add(fin);
+    scene.add(blimp);
+  }
+
+  // ---------- Color palettes for times of day ----------
+  // key times normalized 0..1 : 0=midnight
+  const keys = [
+    { t: 0.00, top: 0x05081c, mid: 0x0a1130, bot: 0x0e1840, sun: 0.02, amb: 0.10, hemiSky: 0x0a1028, hemiGr: 0x05060a, fog: 0x050a1a, star: 1.0, emi: 1.0, sunCol: 0x6677aa },
+    { t: 0.22, top: 0x20336b, mid: 0x7a5a6b, bot: 0xd98a5a, sun: 0.35, amb: 0.25, hemiSky: 0x5a6a9a, hemiGr: 0x3a3030, fog: 0xc98a6a, star: 0.3, emi: 0.7, sunCol: 0xffb070 }, // dawn
+    { t: 0.30, top: 0x3b7bd0, mid: 0x9fc2e8, bot: 0xeed8b0, sun: 0.9, amb: 0.4, hemiSky: 0x88aadd, hemiGr: 0x777766, fog: 0xcfe0ee, star: 0.0, emi: 0.2, sunCol: 0xfff0d0 },
+    { t: 0.50, top: 0x2f6fc8, mid: 0x7fb0e8, bot: 0xe8f0f8, sun: 1.15, amb: 0.5, hemiSky: 0x9fc0ee, hemiGr: 0x888877, fog: 0xdfeaf4, star: 0.0, emi: 0.0, sunCol: 0xffffff }, // noon
+    { t: 0.70, top: 0x3b7bd0, mid: 0x9fc2e8, bot: 0xeed8b0, sun: 0.9, amb: 0.4, hemiSky: 0x88aadd, hemiGr: 0x777766, fog: 0xcfe0ee, star: 0.0, emi: 0.2, sunCol: 0xfff0d0 },
+    { t: 0.78, top: 0x2a2f6b, mid: 0x8a4a5a, bot: 0xe06a3a, sun: 0.35, amb: 0.25, hemiSky: 0x5a5a8a, hemiGr: 0x402828, fog: 0xc06a4a, star: 0.35, emi: 0.75, sunCol: 0xff6030 }, // dusk
+    { t: 1.00, top: 0x05081c, mid: 0x0a1130, bot: 0x0e1840, sun: 0.02, amb: 0.10, hemiSky: 0x0a1028, hemiGr: 0x05060a, fog: 0x050a1a, star: 1.0, emi: 1.0, sunCol: 0x6677aa }
+  ];
+
+  const cTop = new THREE.Color(), cMid = new THREE.Color(), cBot = new THREE.Color();
+  const cFog = new THREE.Color(), cHemiS = new THREE.Color(), cHemiG = new THREE.Color(), cSun = new THREE.Color();
+
+  function lerpState(t) {
+    let a = keys[0], b = keys[keys.length-1];
+    for (let i = 0; i < keys.length - 1; i++) {
+      if (t >= keys[i].t && t <= keys[i+1].t) { a = keys[i]; b = keys[i+1]; break; }
+    }
+    const span = (b.t - a.t) || 1;
+    const k = (t - a.t) / span;
+    cTop.set(a.top).lerp(new THREE.Color(b.top), k);
+    cMid.set(a.mid).lerp(new THREE.Color(b.mid), k);
+    cBot.set(a.bot).lerp(new THREE.Color(b.bot), k);
+    cFog.set(a.fog).lerp(new THREE.Color(b.fog), k);
+    cHemiS.set(a.hemiSky).lerp(new THREE.Color(b.hemiSky), k);
+    cHemiG.set(a.hemiGr).lerp(new THREE.Color(b.hemiGr), k);
+    cSun.set(a.sunCol).lerp(new THREE.Color(b.sunCol), k);
+    return {
+      sun: a.sun + (b.sun - a.sun) * k,
+      amb: a.amb + (b.amb - a.amb) * k,
+      star: a.star + (b.star - a.star) * k,
+      emi: a.emi + (b.emi - a.emi) * k
+    };
+  }
+
+  // ---------- Resize ----------
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  const clockEl = document.getElementById('clock');
+
+  // ---------- Animation ----------
+  const clock = new THREE.Clock();
+  let elapsed = 0;
+  const DAY = 48; // seconds per full day cycle
+
+  function formatTime(dayFrac) {
+    let hours = dayFrac * 24;
+    const h = Math.floor(hours);
+    const m = Math.floor((hours - h) * 60);
+    return (h<10?'0':'')+h + ':' + (m<10?'0':'')+m;
+  }
+
+  function animate() {
+    requestAnimationFrame(animate);
+    const dt = Math.min(clock.getDelta(), 0.1);
+    elapsed += dt;
+
+    // day fraction, start near morning
+    const dayFrac = ((elapsed / DAY) + 0.28) % 1;
+    const st = lerpState(dayFrac);
+
+    // sky colors
+    skyMat.uniforms.topColor.value.copy(cTop);
+    skyMat.uniforms.midColor.value.copy(cMid);
+    skyMat.uniforms.botColor.value.copy(cBot);
+    scene.fog.color.copy(cFog);
+    scene.background = cFog;
+
+    hemi.color.copy(cHemiS);
+    hemi.groundColor.copy(cHemiG);
+    hemi.intensity = 0.25 + st.sun * 0.5;
+    ambient.intensity = st.amb;
+
+    // sun position travels across sky based on time (6=east rise, 18=west set)
+    const sunAngle = (dayFrac - 0.25) * Math.PI * 2; // 0.25(6h) -> horizon east
+    const sunY = Math.sin(sunAngle);
+    const sunX = Math.cos(sunAngle);
+    const sr = 1400;
+    sun.position.set(sunX * sr, sunY * sr + 40, 300);
+    sun.target.position.set(0, 0, 0);
+    sun.intensity = st.sun;
+    sun.color.copy(cSun);
+    sunSprite.position.copy(sun.position);
+    sunSprite.material.opacity = Math.max(0, sunY + 0.15);
+
+    // moon opposite
+    moonSprite.position.set(-sunX * sr, -sunY * sr + 40, -300);
+    moonSprite.material.opacity = Math.max(0, -sunY + 0.05);
+
+    // stars
+    starMat.opacity = st.star;
+    stars.rotation.y = elapsed * 0.004;
+
+    // building window glow
+    for (let i = 0; i < buildings.length; i++) {
+      buildings[i].material.emissiveIntensity = st.emi;
+    }
+
+    // beacons blink (only visible-ish at night but always blink)
+    for (let i = 0; i < beacons.length; i++) {
+      const b = beacons[i];
+      b.userData.blink += dt * 3;
+      b.material.color.setScalar(0); // reset not needed
+      const on = (Math.sin(b.userData.blink) > 0) ? 1 : 0.15;
+      b.material.color.setRGB(on, on*0.12, 0);
+    }
+
+    // cars
+    const bound = GRID/2 * SPACING;
+    for (let i = 0; i < cars.length; i++) {
+      const c = cars[i], u = c.userData;
+      u.pos += u.speed * u.dir * dt;
+      if (u.pos > bound) u.pos = -bound;
+      if (u.pos < -bound) u.pos = bound;
+      if (u.horizontal) {
+        c.position.set(u.pos, 1, u.line + u.lane);
+        c.rotation.y = u.dir > 0 ? Math.PI/2 : -Math.PI/2;
+      } else {
+        c.position.set(u.line + u.lane, 1, u.pos);
+        c.rotation.y = 0;
+      }
+    }
+
+    // blimp circles city
+    const br = 520, ba = elapsed * 0.05;
+    blimp.position.set(Math.cos(ba) * br, 260 + Math.sin(elapsed*0.3)*8, Math.sin(ba) * br);
+    blimp.rotation.y = -ba + Math.PI/2;
+
+    // camera slow orbit + gentle bob
+    const ca = elapsed * 0.03;
+    const camR = 620 + Math.sin(elapsed * 0.05) * 80;
+    camera.position.set(Math.cos(ca) * camR, 180 + Math.sin(elapsed*0.08) * 60, Math.sin(ca) * camR);
+    camera.lookAt(0, 90, 0);
+
+    clockEl.textContent = formatTime(dayFrac);
+
+    renderer.render(scene, camera);
+  }
+
+  // need beacons declared before building loop actually — fix ordering
+  animate();
+})();
+</script>
+</body>
+</html>

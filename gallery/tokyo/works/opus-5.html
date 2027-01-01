@@ -1,0 +1,775 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>東京 — 昼と夜 / Tokyo Day &amp; Night</title>
+<style>
+  html, body { margin:0; padding:0; overflow:hidden; background:#05070d; }
+  canvas { display:block; }
+  #hud {
+    position:fixed; left:24px; top:20px; color:#eaf2ff;
+    font-family: "Helvetica Neue", Helvetica, Arial, "Hiragino Kaku Gothic ProN", "Yu Gothic", sans-serif;
+    text-shadow: 0 2px 14px rgba(0,0,0,.85);
+    pointer-events:none; user-select:none; letter-spacing:.06em;
+    opacity:0; animation: fadein 2.2s ease 0.4s forwards;
+  }
+  #title { font-size:15px; font-weight:600; opacity:.9; }
+  #clock { font-size:42px; font-weight:200; line-height:1.05; letter-spacing:.02em; }
+  #phase { font-size:13px; opacity:.72; margin-top:2px; }
+  #hint {
+    position:fixed; left:24px; bottom:18px; color:#cfe0ff; opacity:0;
+    font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; font-size:12px;
+    letter-spacing:.08em; text-shadow:0 2px 10px rgba(0,0,0,.8);
+    pointer-events:none; user-select:none; animation: fadein 2s ease 1.6s forwards;
+  }
+  @keyframes fadein { to { opacity:.85; } }
+  #vig { position:fixed; inset:0; pointer-events:none;
+    box-shadow: inset 0 0 260px rgba(0,0,0,.55); }
+</style>
+</head>
+<body>
+<div id="hud">
+  <div id="title">TOKYO ／ 東京</div>
+  <div id="clock">--:--</div>
+  <div id="phase"></div>
+</div>
+<div id="hint">ドラッグ：視点をずらす　／　押しっぱなし：時間を早送り</div>
+<div id="vig"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script>
+(function () {
+  'use strict';
+
+  // ------------------------------------------------------------------
+  // Renderer / scene / camera
+  // ------------------------------------------------------------------
+  var renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.outputEncoding = THREE.sRGBEncoding;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.05;
+  document.body.appendChild(renderer.domElement);
+
+  var scene = new THREE.Scene();
+  var camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.5, 9000);
+  camera.position.set(0, 140, 420);
+
+  var FOG_DENSITY = 0.00085;
+  var fogColor = new THREE.Color(0x8fb6d8);
+  scene.fog = new THREE.FogExp2(fogColor.getHex(), FOG_DENSITY);
+
+  // Shared uniforms (one object, referenced by every material)
+  var U = {
+    time:  { value: 0 },
+    night: { value: 0 },            // 1 at night -> window / neon lights on
+    sun:   { value: new THREE.Vector3(0, 1, 0) },
+    fog:   { value: new THREE.Color(0x8fb6d8) },
+    day:   { value: 1 }
+  };
+
+  // ------------------------------------------------------------------
+  // Utility
+  // ------------------------------------------------------------------
+  var rndSeed = 20260101;
+  function rnd() { // deterministic pseudo random, keeps the skyline consistent
+    rndSeed = (rndSeed * 1664525 + 1013904223) % 4294967296;
+    return rndSeed / 4294967296;
+  }
+  function rr(a, b) { return a + (b - a) * rnd(); }
+  function pick(arr) { return arr[Math.floor(rnd() * arr.length) % arr.length]; }
+  var lerp = THREE.MathUtils.lerp;
+  var clamp = THREE.MathUtils.clamp;
+  function smoothstep(e0, e1, x) {
+    var t = clamp((x - e0) / (e1 - e0), 0, 1);
+    return t * t * (3 - 2 * t);
+  }
+
+  var GLSL_HASH = [
+    'float h21(vec2 p){ p = fract(p*vec2(127.31,311.7)); p += dot(p,p+37.77); return fract(p.x*p.y*95.43); }',
+    'float h31(vec3 p){ p = fract(p*vec3(0.1031,0.1030,0.0973)); p += dot(p,p.yxz+33.33); return fract((p.x+p.y)*p.z); }'
+  ].join('\n');
+
+  // soft radial glow sprite texture (generated, no external images)
+  function glowTexture() {
+    var c = document.createElement('canvas');
+    c.width = c.height = 128;
+    var g = c.getContext('2d');
+    var grd = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    grd.addColorStop(0.0, 'rgba(255,255,255,1)');
+    grd.addColorStop(0.25, 'rgba(255,255,255,0.55)');
+    grd.addColorStop(0.55, 'rgba(255,255,255,0.14)');
+    grd.addColorStop(1.0, 'rgba(255,255,255,0)');
+    g.fillStyle = grd;
+    g.fillRect(0, 0, 128, 128);
+    var t = new THREE.CanvasTexture(c);
+    t.needsUpdate = true;
+    return t;
+  }
+  var GLOW = glowTexture();
+
+  // neon sign textures (drawn procedurally)
+  function signTexture() {
+    var c = document.createElement('canvas');
+    c.width = 128; c.height = 256;
+    var g = c.getContext('2d');
+    g.clearRect(0, 0, 128, 256);
+    g.strokeStyle = 'rgba(255,255,255,0.95)';
+    g.lineWidth = 7;
+    g.strokeRect(8, 8, 112, 240);
+    var chars = '東京夜酒食神電祭龍花月風雲川光海';
+    g.fillStyle = '#ffffff';
+    g.textAlign = 'center';
+    g.textBaseline = 'middle';
+    g.font = 'bold 58px "Hiragino Kaku Gothic ProN","Yu Gothic",sans-serif';
+    var n = 3;
+    for (var i = 0; i < n; i++) {
+      var ch = chars.charAt(Math.floor(rnd() * chars.length));
+      g.fillText(ch, 64, 56 + i * 72);
+    }
+    // a few bright bars, so it reads as a sign even without the glyph font
+    g.globalAlpha = 0.85;
+    for (var k = 0; k < 3; k++) {
+      var y = 20 + Math.floor(rnd() * 210);
+      g.fillRect(22, y, 84, 5);
+    }
+    var t = new THREE.CanvasTexture(c);
+    t.needsUpdate = true;
+    return t;
+  }
+  var SIGN_TEX = [];
+  for (var si = 0; si < 6; si++) SIGN_TEX.push(signTexture());
+
+  // ------------------------------------------------------------------
+  // Sky dome (gradient + sun + moon + stars, all in one shader)
+  // ------------------------------------------------------------------
+  var skyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: { uSun: U.sun, uTime: U.time, uNight: U.night },
+    vertexShader: [
+      'varying vec3 vDir;',
+      'void main(){',
+      '  vDir = normalize(position);',
+      '  gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0);',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'varying vec3 vDir;',
+      'uniform vec3 uSun;',
+      'uniform float uTime;',
+      'uniform float uNight;',
+      GLSL_HASH,
+      'void main(){',
+      '  vec3 d = normalize(vDir);',
+      '  float h = d.y;',
+      '  float e = uSun.y;',
+      '  float dayF = smoothstep(-0.12, 0.22, e);',
+      '  float duskF = exp(-pow(e/0.16, 2.0));',
+      // base gradients
+      '  vec3 dayTop = vec3(0.06,0.26,0.70);',
+      '  vec3 dayMid = vec3(0.34,0.60,0.92);',
+      '  vec3 dayBot = vec3(0.74,0.86,0.96);',
+      '  vec3 nTop   = vec3(0.005,0.012,0.045);',
+      '  vec3 nMid   = vec3(0.020,0.035,0.090);',
+      '  vec3 nBot   = vec3(0.090,0.090,0.160);',
+      '  float hh = clamp(h, -0.2, 1.0);',
+      '  vec3 dayCol = mix(mix(dayBot, dayMid, smoothstep(0.0,0.22,hh)), dayTop, smoothstep(0.18,0.75,hh));',
+      '  vec3 nCol   = mix(mix(nBot, nMid, smoothstep(0.0,0.20,hh)), nTop, smoothstep(0.15,0.70,hh));',
+      '  vec3 col = mix(nCol, dayCol, dayF);',
+      // warm band near the sun at sunrise / sunset
+      '  float sd = dot(d, normalize(uSun));',
+      '  float band = pow(clamp(1.0 - abs(h)*2.6, 0.0, 1.0), 1.6) * pow(max(sd,0.0), 1.2);',
+      '  vec3 warm = mix(vec3(1.00,0.42,0.16), vec3(1.00,0.75,0.42), dayF);',
+      '  col += warm * band * duskF * 1.25;',
+      '  col = mix(col, vec3(0.42,0.22,0.34), duskF * 0.18 * smoothstep(0.5,0.0,abs(h)));',
+      // sun disc + halo
+      '  float sunUp = smoothstep(-0.10, 0.02, e);',
+      '  vec3 sunTint = mix(vec3(1.0,0.40,0.14), vec3(1.0,0.96,0.86), smoothstep(0.02,0.30,e));',
+      '  col += sunTint * pow(max(sd,0.0), 900.0) * 14.0 * sunUp;',
+      '  col += sunTint * pow(max(sd,0.0), 48.0) * 0.55 * sunUp;',
+      // moon (opposite the sun)
+      '  float md = dot(d, -normalize(uSun));',
+      '  float moonUp = smoothstep(0.02, -0.08, e);',
+      '  float disc = smoothstep(0.9988, 0.99945, md);',
+      '  float crat = 0.82 + 0.18*h31(d*60.0);',
+      '  col += vec3(0.95,0.96,0.90) * disc * crat * 2.0 * moonUp;',
+      '  col += vec3(0.60,0.70,1.00) * pow(max(md,0.0), 180.0) * 0.30 * moonUp;',
+      // stars
+      '  vec3 p = d * 150.0;',
+      '  vec3 ci = floor(p); vec3 cf = fract(p) - 0.5;',
+      '  vec3 off = (vec3(h31(ci+1.3), h31(ci+7.1), h31(ci+19.7)) - 0.5) * 0.7;',
+      '  float s = h31(ci);',
+      '  float star = smoothstep(0.17, 0.0, length(cf - off)) * step(0.972, s);',
+      '  float twk = 0.55 + 0.45*sin(uTime*2.2 + s*90.0);',
+      '  vec3 stCol = mix(vec3(0.75,0.85,1.0), vec3(1.0,0.88,0.75), h31(ci+4.4));',
+      '  col += stCol * star * twk * 1.5 * smoothstep(0.05,-0.10,e) * smoothstep(-0.02,0.12,h);',
+      // milky-ish haze band
+      '  float mw = exp(-pow((d.y - d.x*0.35)/0.22, 2.0));',
+      '  col += vec3(0.16,0.19,0.30) * mw * 0.16 * smoothstep(0.02,-0.12,e);',
+      '  gl_FragColor = vec4(col, 1.0);',
+      '}'
+    ].join('\n')
+  });
+  var sky = new THREE.Mesh(new THREE.SphereGeometry(4000, 40, 24), skyMat);
+  sky.frustumCulled = false;
+  scene.add(sky);
+
+  // ------------------------------------------------------------------
+  // Ground: roads, blocks, lane markings, lamp pools, distant sprawl
+  // ------------------------------------------------------------------
+  var groundMat = new THREE.ShaderMaterial({
+    fog: false,
+    uniforms: { uTime: U.time, uNight: U.night, uFog: U.fog, uSun: U.sun, uDay: U.day },
+    vertexShader: [
+      'varying vec3 vWP;',
+      'void main(){',
+      '  vec4 wp = modelMatrix * vec4(position,1.0);',
+      '  vWP = wp.xyz;',
+      '  gl_Position = projectionMatrix * viewMatrix * wp;',
+      '}'
+    ].join('\n'),
+    fragmentShader: [
+      'varying vec3 vWP;',
+      'uniform float uTime, uNight, uDay;',
+      'uniform vec3 uFog, uSun;',
+      GLSL_HASH,
+      'void main(){',
+      '  vec2 p = vWP.xz;',
+      '  vec2 q = mod(p + 20.0, 40.0) - 20.0;',
+      '  float dRoad = min(abs(q.x), abs(q.y));',
+      '  float road = 1.0 - smoothstep(6.4, 7.1, dRoad);',
+      '  float walk = (1.0 - road) * (1.0 - smoothstep(8.8, 9.4, dRoad));',
+      '  float grain = h21(floor(p*2.0))*0.10 + h21(floor(p*11.0))*0.05;',
+      '  vec3 asphalt  = vec3(0.045,0.046,0.055) + grain*0.25;',
+      '  vec3 concrete = vec3(0.165,0.160,0.150) + grain*0.35;',
+      '  vec3 blockTop = vec3(0.070,0.075,0.085) + grain*0.30;',
+      '  vec3 col = mix(blockTop, concrete, walk);',
+      '  col = mix(col, asphalt, road);',
+      // lane dashes (along whichever road axis is nearest)
+      '  float alongZ = step(abs(q.x), abs(q.y));',
+      '  float axisQ  = mix(abs(q.y), abs(q.x), alongZ);',
+      '  float s      = mix(p.x, p.y, alongZ);',
+      '  float inter  = step(min(abs(q.x),abs(q.y)), 7.2) * step(max(abs(q.x),abs(q.y)), 7.2);',
+      '  float centre = (1.0 - smoothstep(0.22, 0.42, axisQ)) * step(0.52, fract(s*0.17)) * road * (1.0-inter);',
+      '  float edge   = (1.0 - smoothstep(0.18, 0.40, abs(axisQ - 6.0))) * road;',
+      '  col = mix(col, vec3(0.80,0.78,0.62), centre*0.85);',
+      '  col = mix(col, vec3(0.70,0.72,0.74), edge*0.55);',
+      // crosswalks
+      '  float cw = step(7.4, max(abs(q.x),abs(q.y))) * step(max(abs(q.x),abs(q.y)), 10.4) * step(min(abs(q.x),abs(q.y)), 6.2);',
+      '  cw *= step(0.5, fract(mix(p.y, p.x, step(abs(q.y),abs(q.x)))*0.55));',
+      '  col = mix(col, vec3(0.78,0.78,0.76), cw*0.75);',
+      // night: street lamp pools + wet sheen
+      '  float ls = abs(mod(s + 11.0, 22.0) - 11.0);',
+      '  float pool = smoothstep(8.0, 0.0, ls) * smoothstep(10.5, 1.5, dRoad);',
+      '  col += vec3(1.00,0.72,0.35) * pool * uNight * 0.55;',
+      '  col += vec3(0.30,0.55,1.00) * smoothstep(8.6,9.4,dRoad) * (1.0-smoothstep(9.4,10.0,dRoad)) * uNight * 0.12;',
+      '  col *= mix(1.0, 0.72, uNight);',
+      // distant endless sprawl
+      '  float far = smoothstep(300.0, 430.0, max(abs(p.x), abs(p.y)));',
+      '  vec2 fp = floor(p*0.22);',
+      '  float dot1 = step(0.88, h21(fp)) * (0.5 + 0.5*sin(uTime*1.3 + h21(fp+3.1)*50.0));',
+      '  vec3 farCol = mix(vec3(0.10,0.105,0.115), vec3(0.028,0.030,0.045), uNight);',
+      '  farCol += mix(vec3(1.0,0.80,0.45), vec3(0.6,0.8,1.0), h21(fp+9.0)) * dot1 * uNight * 0.9;',
+      '  col = mix(col, farCol, far);',
+      // fog (matches FogExp2)
+      '  float dist = length(cameraPosition - vWP);',
+      '  float f = 1.0 - exp(-pow(dist*0.00085, 2.0));',
+      '  col = mix(col, uFog, clamp(f,0.0,1.0));',
+      '  gl_FragColor = vec4(col, 1.0);',
+      '}'
+    ].join('\n')
+  });
+  var ground = new THREE.Mesh(new THREE.PlaneGeometry(6000, 6000), groundMat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = 0;
+  scene.add(ground);
+
+  // ------------------------------------------------------------------
+  // Buildings — standard material with injected procedural windows
+  // ------------------------------------------------------------------
+  var BOX = new THREE.BoxGeometry(1, 1, 1);
+  BOX.translate(0, 0.5, 0); // pivot at the base
+
+  var WINDOW_GLSL = [
+    '#include <emissivemap_fragment>',
+    '{',
+    '  vec3 n = normalize(vNN);',
+    '  float wall = 1.0 - smoothstep(0.55, 0.80, abs(n.y));',
+    '  vec2 wuv = mix(vec2(vWP.x, vWP.y), vec2(vWP.z, vWP.y), step(abs(n.z), abs(n.x)));',
+    '  vec2 g = wuv / uWin;',
+    '  vec2 id = floor(g);',
+    '  vec2 fr = fract(g);',
+    '  float pane = step(0.13, fr.x) * step(fr.x, 0.87) * step(0.20, fr.y) * step(fr.y, 0.86) * wall;',
+    '  float band = step(0.10, fract(wuv.y / (uWin.y*6.0)));',       // service floors stay dark
+    '  float base = h21(id + uSeed);',
+    '  float slow = h21(id*1.37 + uSeed + floor(uTime*0.22)*13.0);',
+    '  float lit  = step(0.46, mix(base, slow, 0.35)) * band;',
+    '  float flick = 0.86 + 0.14*sin(uTime*3.3 + base*61.0) * step(0.93, base);',
+    '  vec3 wcol = mix(vec3(1.00,0.82,0.50), uWinTint, step(0.70, h21(id*2.11 + uSeed)));',
+    '  diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb*0.42, pane);',
+    '  totalEmissiveRadiance += wcol * pane * lit * flick * uNight * 2.5;',
+    '  totalEmissiveRadiance += vec3(0.9,0.95,1.0) * pane * (1.0-uNight) * 0.05;',
+    '}'
+  ].join('\n');
+
+  var bldPalette = [0x9aa3ad, 0x8b9099, 0xa8a49c, 0x7f8a96, 0xb0aaa2, 0x6f7781, 0x9d9fa6, 0xc0b9ae];
+  var tintPalette = [
+    new THREE.Color(0.55, 0.80, 1.00),
+    new THREE.Color(1.00, 0.55, 0.45),
+    new THREE.Color(0.70, 1.00, 0.85),
+    new THREE.Color(0.90, 0.70, 1.00)
+  ];
+
+  function buildingMaterial() {
+    var mat = new THREE.MeshStandardMaterial({
+      color: pick(bldPalette),
+      roughness: rr(0.55, 0.9),
+      metalness: rr(0.05, 0.35)
+    });
+    var seed = rr(0, 500);
+    var wx = rr(2.4, 3.4), wy = rr(3.0, 4.2);
+    var tint = pick(tintPalette);
+    mat.onBeforeCompile = function (shader) {
+      shader.uniforms.uNight = U.night;
+      shader.uniforms.uTime = U.time;
+      shader.uniforms.uSeed = { value: seed };
+      shader.uniforms.uWin = { value: new THREE.Vector2(wx, wy) };
+      shader.uniforms.uWinTint = { value: tint };
+      shader.vertexShader =
+        'varying vec3 vWP;\nvarying vec3 vNN;\n' +
+        shader.vertexShader.replace(
+          '#include <begin_vertex>',
+          '#include <begin_vertex>\n  vWP = (modelMatrix * vec4(transformed,1.0)).xyz;\n  vNN = normal;'
+        );
+      shader.fragmentShader =
+        'varying vec3 vWP;\nvarying vec3 vNN;\nuniform float uNight;\nuniform float uTime;\n' +
+        'uniform float uSeed;\nuniform vec2 uWin;\nuniform vec3 uWinTint;\n' + GLSL_HASH + '\n' +
+        shader.fragmentShader.replace('#include <emissivemap_fragment>', WINDOW_GLSL);
+    };
+    mat.customProgramCacheKey = function () { return 'tokyo-building'; };
+    return mat;
+  }
+
+  var city = new THREE.Group();
+  scene.add(city);
+
+  var roofMat = new THREE.MeshStandardMaterial({ color: 0x4a4e55, roughness: 0.95, metalness: 0.05 });
+  var neonMats = [];
+  var beacons = [];
+
+  function addBeacon(x, y, z, color, size, speed) {
+    var m = new THREE.SpriteMaterial({
+      map: GLOW, color: color, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, fog: false, opacity: 1
+    });
+    var sp = new THREE.Sprite(m);
+    sp.position.set(x, y, z);
+    sp.scale.set(size, size, 1);
+    scene.add(sp);
+    beacons.push({ sprite: sp, speed: speed || 1.0, phase: rr(0, 6.28), always: true });
+    return sp;
+  }
+
+  function addSign(x, y, z, faceX, h) {
+    var tex = SIGN_TEX[Math.floor(rnd() * SIGN_TEX.length)];
+    var col = new THREE.Color().setHSL(rnd(), 0.95, 0.6);
+    var mat = new THREE.MeshBasicMaterial({
+      map: tex, color: col, transparent: true, blending: THREE.AdditiveBlending,
+      depthWrite: false, side: THREE.DoubleSide, fog: true, opacity: 0
+    });
+    var w = rr(3.0, 5.0);
+    var mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, w * 2.1), mat);
+    mesh.position.set(x, y, z);
+    if (!faceX) mesh.rotation.y = Math.PI / 2;
+    city.add(mesh);
+    neonMats.push({ mat: mat, phase: rr(0, 6.28), rate: rr(0.6, 3.0), solid: rnd() < 0.55 });
+  }
+
+  var N = 7, BLOCK = 40;
+  var reserved = { '3,-4': 1, '-5,4': 1 };
+  for (var i = -N; i <= N; i++) {
+    for (var j = -N; j <= N; j++) {
+      if (reserved[i + ',' + j]) continue;
+      var cx = i * BLOCK + 20, cz = j * BLOCK + 20;
+      var d = Math.sqrt(cx * cx + cz * cz);
+      var dens = Math.exp(-(d * d) / (185 * 185));
+      var count = rnd() < 0.42 ? 2 : 1;
+      if (dens > 0.75 && rnd() < 0.35) count = 3;
+      for (var k = 0; k < count; k++) {
+        var w = count === 1 ? rr(16, 25) : rr(9, 15);
+        var dp = count === 1 ? rr(16, 25) : rr(9, 15);
+        var ox = count === 1 ? rr(-2, 2) : rr(-8, 8);
+        var oz = count === 1 ? rr(-2, 2) : rr(-8, 8);
+        var h = 10 + 95 * dens * rr(0.35, 1.25) + rr(0, 14);
+        if (rnd() < 0.05 + dens * 0.10) h *= rr(1.5, 2.6);
+        h = Math.min(h, 215);
+        var mesh = new THREE.Mesh(BOX, buildingMaterial());
+        mesh.position.set(cx + ox, 0, cz + oz);
+        mesh.scale.set(w, h, dp);
+        city.add(mesh);
+
+        // rooftop box / machine room
+        if (h > 26 && rnd() < 0.7) {
+          var rtop = new THREE.Mesh(BOX, roofMat);
+          rtop.position.set(cx + ox + rr(-2, 2), h, cz + oz + rr(-2, 2));
+          rtop.scale.set(w * rr(0.25, 0.5), rr(2, 6), dp * rr(0.25, 0.5));
+          city.add(rtop);
+        }
+        // antenna + aviation beacon on tall towers
+        if (h > 95 && rnd() < 0.8) {
+          var mastG = new THREE.CylinderGeometry(0.35, 0.5, h * 0.12, 5);
+          var mast = new THREE.Mesh(mastG, roofMat);
+          mast.position.set(cx + ox, h + h * 0.06, cz + oz);
+          city.add(mast);
+          addBeacon(cx + ox, h + h * 0.12 + 1.5, cz + oz, 0xff2a2a, 7, rr(0.6, 1.1));
+        }
+        // neon signs facing the street
+        if (h > 30 && rnd() < 0.5) {
+          var nSigns = 1 + (rnd() < 0.4 ? 1 : 0);
+          for (var s = 0; s < nSigns; s++) {
+            var faceX = rnd() < 0.5;
+            var sy = rr(10, Math.min(h - 6, 70));
+            if (faceX) {
+              addSign(cx + ox + (ox >= 0 ? w / 2 + 0.4 : -w / 2 - 0.4), sy, cz + oz + rr(-dp / 4, dp / 4), true, h);
+            } else {
+              addSign(cx + ox + rr(-w / 4, w / 4), sy, cz + oz + (oz >= 0 ? dp / 2 + 0.4 : -dp / 2 - 0.4), false, h);
+            }
+          }
+        }
+      }
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Landmarks
+  // ------------------------------------------------------------------
+  var towerMat = new THREE.MeshBasicMaterial({ color: 0xd8502a, wireframe: true, fog: true });
+  var towerDeckMat = new THREE.MeshStandardMaterial({ color: 0xdcdcd6, roughness: 0.7, metalness: 0.1 });
+
+  var tower = new THREE.Group();
+  tower.position.set(3 * BLOCK + 20, 0, -4 * BLOCK + 20);
+  (function () {
+    var low = new THREE.Mesh(new THREE.CylinderGeometry(7, 24, 112, 4, 7, true), towerMat);
+    low.position.y = 56; low.rotation.y = Math.PI / 4; tower.add(low);
+    var mid = new THREE.Mesh(new THREE.CylinderGeometry(9.5, 9.5, 7, 4, 1), towerDeckMat);
+    mid.position.y = 115; mid.rotation.y = Math.PI / 4; tower.add(mid);
+    var up = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 7, 62, 4, 5, true), towerMat);
+    up.position.y = 150; up.rotation.y = Math.PI / 4; tower.add(up);
+    var top = new THREE.Mesh(new THREE.CylinderGeometry(4, 4, 5, 4, 1), towerDeckMat);
+    top.position.y = 188; top.rotation.y = Math.PI / 4; tower.add(top);
+    var mast = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 1.1, 48, 6), towerDeckMat);
+    mast.position.y = 214; tower.add(mast);
+  })();
+  scene.add(tower);
+  addBeacon(tower.position.x, 240, tower.position.z, 0xff3322, 14, 0.75);
+  var towerGlow = addBeacon(tower.position.x, 95, tower.position.z, 0xff7a33, 110, 0);
+  towerGlow.material.opacity = 0;
+
+  var treeMat = new THREE.MeshBasicMaterial({ color: 0xbfd6e8, wireframe: true, fog: true });
+  var skytree = new THREE.Group();
+  skytree.position.set(-5 * BLOCK + 20, 0, 4 * BLOCK + 20);
+  (function () {
+    var body = new THREE.Mesh(new THREE.CylinderGeometry(5.5, 17, 230, 9, 10, true), treeMat);
+    body.position.y = 115; skytree.add(body);
+    var r1 = new THREE.Mesh(new THREE.CylinderGeometry(8.5, 8.5, 9, 12, 1), towerDeckMat);
+    r1.position.y = 155; skytree.add(r1);
+    var r2 = new THREE.Mesh(new THREE.CylinderGeometry(6.0, 6.0, 7, 12, 1), towerDeckMat);
+    r2.position.y = 210; skytree.add(r2);
+    var mast2 = new THREE.Mesh(new THREE.CylinderGeometry(0.6, 2.2, 110, 7), towerDeckMat);
+    mast2.position.y = 285; skytree.add(mast2);
+  })();
+  scene.add(skytree);
+  addBeacon(skytree.position.x, 344, skytree.position.z, 0xff4444, 13, 0.55);
+  var treeGlow = addBeacon(skytree.position.x, 150, skytree.position.z, 0x6ea8ff, 130, 0);
+  treeGlow.material.opacity = 0;
+
+  // ------------------------------------------------------------------
+  // Cars
+  // ------------------------------------------------------------------
+  var carBodyGeo = new THREE.BoxGeometry(2.0, 1.25, 4.4);
+  carBodyGeo.translate(0, 0.9, 0);
+  var lampGeo = new THREE.BoxGeometry(1.7, 0.34, 0.2);
+  var carBodyMats = [
+    new THREE.MeshStandardMaterial({ color: 0x20242c, roughness: 0.4, metalness: 0.5 }),
+    new THREE.MeshStandardMaterial({ color: 0xb9bec6, roughness: 0.35, metalness: 0.6 }),
+    new THREE.MeshStandardMaterial({ color: 0x2a4f8a, roughness: 0.4, metalness: 0.5 }),
+    new THREE.MeshStandardMaterial({ color: 0x8b2222, roughness: 0.45, metalness: 0.4 }),
+    new THREE.MeshStandardMaterial({ color: 0xe8e4d8, roughness: 0.5, metalness: 0.2 })
+  ];
+  var headMat = new THREE.MeshBasicMaterial({ color: 0xfff3d0, fog: true });
+  var tailMat = new THREE.MeshBasicMaterial({ color: 0xff2200, fog: true });
+
+  var cars = [];
+  var CAR_LIMIT = 430;
+  for (var c = 0; c < 96; c++) {
+    var g = new THREE.Group();
+    var body = new THREE.Mesh(carBodyGeo, carBodyMats[Math.floor(rnd() * carBodyMats.length)]);
+    g.add(body);
+    var hl = new THREE.Mesh(lampGeo, headMat); hl.position.set(0, 0.85, 2.25); g.add(hl);
+    var tl = new THREE.Mesh(lampGeo, tailMat); tl.position.set(0, 0.95, -2.25); g.add(tl);
+
+    var glowMat = new THREE.SpriteMaterial({
+      map: GLOW, color: 0xffe9b0, blending: THREE.AdditiveBlending,
+      transparent: true, depthWrite: false, fog: false, opacity: 0
+    });
+    var glow = new THREE.Sprite(glowMat);
+    glow.position.set(0, 1.0, 4.0);
+    glow.scale.set(13, 13, 1);
+    g.add(glow);
+
+    var axisZ = rnd() < 0.5;             // true => travels along Z
+    var lane = Math.round(rr(-N, N)) * BLOCK;
+    var side = rnd() < 0.5 ? 1 : -1;
+    var sp = rr(16, 36) * side;
+    if (axisZ) {
+      g.position.set(lane + 3.3 * side, 0, rr(-CAR_LIMIT, CAR_LIMIT));
+      g.rotation.y = side > 0 ? 0 : Math.PI;
+    } else {
+      g.position.set(rr(-CAR_LIMIT, CAR_LIMIT), 0, lane - 3.3 * side);
+      g.rotation.y = side > 0 ? Math.PI / 2 : -Math.PI / 2;
+    }
+    scene.add(g);
+    cars.push({ obj: g, axisZ: axisZ, speed: sp, glow: glowMat });
+  }
+
+  // ------------------------------------------------------------------
+  // Clouds
+  // ------------------------------------------------------------------
+  var cloudMat = new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.92, fog: true });
+  var puffGeo = new THREE.SphereGeometry(1, 9, 7);
+  var clouds = new THREE.Group();
+  for (var ci2 = 0; ci2 < 16; ci2++) {
+    var cl = new THREE.Group();
+    var px = rr(-900, 900), pz = rr(-900, 900), py = rr(230, 420);
+    for (var pq = 0; pq < 5; pq++) {
+      var puff = new THREE.Mesh(puffGeo, cloudMat);
+      var rad = rr(24, 52);
+      puff.position.set(rr(-50, 50), rr(-6, 6), rr(-34, 34));
+      puff.scale.set(rad, rad * rr(0.28, 0.45), rad * rr(0.7, 1.0));
+      cl.add(puff);
+    }
+    cl.position.set(px, py, pz);
+    clouds.add(cl);
+  }
+  scene.add(clouds);
+
+  // aircraft crossing the sky
+  var plane = new THREE.Group();
+  var planeBodyMat = new THREE.MeshStandardMaterial({ color: 0x2b3038, roughness: 0.6, metalness: 0.3 });
+  var pb = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 1.2, 14, 8), planeBodyMat);
+  pb.rotation.z = Math.PI / 2; plane.add(pb);
+  var pw = new THREE.Mesh(new THREE.BoxGeometry(3, 0.5, 18), planeBodyMat); plane.add(pw);
+  var pt = new THREE.Mesh(new THREE.BoxGeometry(2.5, 4, 0.5), planeBodyMat);
+  pt.position.set(-6, 2, 0); plane.add(pt);
+  var planeLightMat = new THREE.SpriteMaterial({
+    map: GLOW, color: 0xff3333, blending: THREE.AdditiveBlending,
+    transparent: true, depthWrite: false, fog: false
+  });
+  var planeLight = new THREE.Sprite(planeLightMat);
+  planeLight.scale.set(9, 9, 1);
+  plane.add(planeLight);
+  scene.add(plane);
+
+  // ------------------------------------------------------------------
+  // Lights
+  // ------------------------------------------------------------------
+  var sunLight = new THREE.DirectionalLight(0xffffff, 1.4);
+  scene.add(sunLight);
+  var moonLight = new THREE.DirectionalLight(0x8fb4ff, 0.0);
+  scene.add(moonLight);
+  var hemi = new THREE.HemisphereLight(0xa6c8ff, 0x1a1c22, 0.45);
+  scene.add(hemi);
+  var cityBounce = new THREE.PointLight(0xffa64d, 0.0, 900, 1.6);
+  cityBounce.position.set(0, 14, 0);
+  scene.add(cityBounce);
+
+  // ------------------------------------------------------------------
+  // Interaction (optional — the scene runs on its own)
+  // ------------------------------------------------------------------
+  var mouse = { x: 0, y: 0, tx: 0, ty: 0, down: false };
+  renderer.domElement.addEventListener('pointermove', function (e) {
+    mouse.tx = (e.clientX / window.innerWidth - 0.5) * 2;
+    mouse.ty = (e.clientY / window.innerHeight - 0.5) * 2;
+  });
+  renderer.domElement.addEventListener('pointerdown', function () { mouse.down = true; });
+  window.addEventListener('pointerup', function () { mouse.down = false; });
+  window.addEventListener('blur', function () { mouse.down = false; });
+
+  window.addEventListener('resize', function () {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+  });
+
+  // ------------------------------------------------------------------
+  // Animation
+  // ------------------------------------------------------------------
+  var clock = new THREE.Clock();
+  var tDay = Math.PI * 0.32;     // start in the morning
+  var DAY_LENGTH = 96;           // seconds per full day
+  var shown = 0;
+  var clockEl = document.getElementById('clock');
+  var phaseEl = document.getElementById('phase');
+  var lookTarget = new THREE.Vector3(0, 60, 0);
+  var camTarget = new THREE.Vector3();
+  var sunDir = new THREE.Vector3();
+  var sunColor = new THREE.Color();
+  var horizonCol = new THREE.Color();
+  var cloudDay = new THREE.Color(0xffffff);
+  var cloudNight = new THREE.Color(0x262a3d);
+  var towerDayCol = new THREE.Color(0xd8502a);
+  var towerNightCol = new THREE.Color(0xffa23c);
+  var treeDayCol = new THREE.Color(0xccdceb);
+  var treeNightCol = new THREE.Color(0x7fc2ff);
+
+  function render() {
+    requestAnimationFrame(render);
+    var dt = Math.min(clock.getDelta(), 0.05);
+    var t = clock.elapsedTime;
+    var timeScale = mouse.down ? 9 : 1;
+    tDay += dt * (Math.PI * 2 / DAY_LENGTH) * timeScale;
+    if (tDay > Math.PI * 2) tDay -= Math.PI * 2;
+
+    U.time.value = t;
+
+    // --- sun position -------------------------------------------------
+    sunDir.set(Math.cos(tDay) * 0.92, Math.sin(tDay), Math.cos(tDay) * 0.38).normalize();
+    U.sun.value.copy(sunDir);
+    var e = sunDir.y;
+    var dayF = smoothstep(-0.10, 0.20, e);
+    var night = smoothstep(0.10, -0.05, e);
+    var lightsOn = smoothstep(0.13, -0.02, e);
+    U.night.value = lightsOn;
+    U.day.value = dayF;
+
+    // --- lights -------------------------------------------------------
+    sunLight.position.copy(sunDir).multiplyScalar(900);
+    var warm = smoothstep(0.35, 0.02, e);
+    sunColor.setRGB(1.0, lerp(1.0, 0.46, warm), lerp(0.96, 0.20, warm));
+    sunLight.color.copy(sunColor);
+    sunLight.intensity = Math.max(0, Math.pow(Math.max(e, 0), 0.55)) * 2.1;
+    moonLight.position.copy(sunDir).multiplyScalar(-900);
+    moonLight.intensity = 0.22 * night;
+    hemi.intensity = lerp(0.10, 0.55, dayF);
+    hemi.color.setRGB(lerp(0.10, 0.65, dayF), lerp(0.13, 0.78, dayF), lerp(0.26, 1.0, dayF));
+    hemi.groundColor.setRGB(lerp(0.03, 0.12, dayF), lerp(0.03, 0.11, dayF), lerp(0.05, 0.10, dayF));
+    cityBounce.intensity = 1.6 * lightsOn;
+
+    // --- fog / horizon colour ----------------------------------------
+    var duskF = Math.exp(-Math.pow(e / 0.18, 2));
+    horizonCol.setRGB(
+      lerp(0.055, 0.70, dayF),
+      lerp(0.062, 0.80, dayF),
+      lerp(0.105, 0.92, dayF)
+    );
+    horizonCol.lerp(new THREE.Color(0.92, 0.46, 0.24), duskF * 0.6);
+    horizonCol.lerp(new THREE.Color(0.18, 0.14, 0.26), night * 0.25);
+    scene.fog.color.copy(horizonCol);
+    U.fog.value.copy(horizonCol);
+    renderer.setClearColor(horizonCol, 1);
+
+    // --- cars ---------------------------------------------------------
+    for (var i = 0; i < cars.length; i++) {
+      var car = cars[i];
+      var o = car.obj;
+      if (car.axisZ) {
+        o.position.z += car.speed * dt;
+        if (o.position.z > CAR_LIMIT) o.position.z = -CAR_LIMIT;
+        if (o.position.z < -CAR_LIMIT) o.position.z = CAR_LIMIT;
+      } else {
+        o.position.x += car.speed * dt;
+        if (o.position.x > CAR_LIMIT) o.position.x = -CAR_LIMIT;
+        if (o.position.x < -CAR_LIMIT) o.position.x = CAR_LIMIT;
+      }
+      car.glow.opacity = 0.75 * lightsOn;
+    }
+
+    // --- neon signs ----------------------------------------------------
+    for (var s = 0; s < neonMats.length; s++) {
+      var ns = neonMats[s];
+      var pulse = ns.solid ? 1.0 : (0.55 + 0.45 * Math.sin(t * ns.rate + ns.phase));
+      ns.mat.opacity = lightsOn * pulse;
+    }
+
+    // --- beacons -------------------------------------------------------
+    for (var b = 0; b < beacons.length; b++) {
+      var bc = beacons[b];
+      if (bc.speed > 0) {
+        var bl = Math.pow(Math.max(0, Math.sin(t * bc.speed * 2.0 + bc.phase)), 6);
+        bc.sprite.material.opacity = 0.25 + 0.75 * bl;
+      }
+    }
+    towerGlow.material.opacity = 0.45 * lightsOn;
+    treeGlow.material.opacity = 0.40 * lightsOn;
+
+    // --- landmark colours ----------------------------------------------
+    towerMat.color.copy(towerDayCol).lerp(towerNightCol, lightsOn);
+    treeMat.color.copy(treeDayCol).lerp(treeNightCol, lightsOn);
+    treeMat.color.offsetHSL(0.04 * Math.sin(t * 0.25), 0, 0);
+
+    // --- clouds ---------------------------------------------------------
+    cloudMat.color.copy(cloudDay).lerp(cloudNight, night * 0.85);
+    cloudMat.color.lerp(new THREE.Color(1.0, 0.62, 0.40), duskF * 0.45);
+    for (var cl2 = 0; cl2 < clouds.children.length; cl2++) {
+      var cc = clouds.children[cl2];
+      cc.position.x += dt * 3.2;
+      if (cc.position.x > 1000) cc.position.x = -1000;
+    }
+
+    // --- aircraft --------------------------------------------------------
+    var pa = t * 0.055;
+    plane.position.set(Math.cos(pa) * 760, 300 + Math.sin(pa * 2.0) * 40, Math.sin(pa) * 760);
+    plane.rotation.y = -pa + Math.PI / 2;
+    planeLightMat.opacity = Math.pow(Math.max(0, Math.sin(t * 3.0)), 8) * 0.9 + 0.1 * lightsOn;
+
+    // --- camera: automatic cinematic flight -------------------------------
+    var ct = t * 0.055;
+    var radius = 300 + 145 * Math.sin(ct * 0.63) + 40 * Math.sin(ct * 1.7);
+    var height = 95 + 105 * Math.sin(ct * 0.47 + 1.1) + 26 * Math.sin(ct * 1.9);
+    height = Math.max(22, height);
+    var ang = ct * 0.85 + 0.35 * Math.sin(ct * 0.4);
+    camTarget.set(Math.cos(ang) * radius, height, Math.sin(ang) * radius);
+    camera.position.lerp(camTarget, 1 - Math.pow(0.001, dt));
+
+    mouse.x += (mouse.tx - mouse.x) * Math.min(1, dt * 2.5);
+    mouse.y += (mouse.ty - mouse.y) * Math.min(1, dt * 2.5);
+    var lookY = 52 + 36 * Math.sin(ct * 0.31) + 26 * Math.sin(ct * 0.77);
+    lookTarget.lerp(
+      new THREE.Vector3(
+        Math.sin(ct * 0.23) * 90 + mouse.x * 120,
+        lookY - mouse.y * 70,
+        Math.cos(ct * 0.19) * 90 - mouse.x * 40
+      ),
+      Math.min(1, dt * 1.6)
+    );
+    camera.lookAt(lookTarget);
+    camera.up.set(0, 1, 0);
+
+    // --- HUD ---------------------------------------------------------------
+    var hours = (tDay / (Math.PI * 2)) * 24 + 6;
+    hours = ((hours % 24) + 24) % 24;
+    var hh = Math.floor(hours);
+    var mm = Math.floor((hours - hh) * 60);
+    if (t - shown > 0.12) {
+      shown = t;
+      clockEl.textContent = (hh < 10 ? '0' : '') + hh + ':' + (mm < 10 ? '0' : '') + mm;
+      var label;
+      if (e > 0.55) label = '真昼 ／ MIDDAY';
+      else if (e > 0.18) label = '昼 ／ DAY';
+      else if (e > 0.02) label = (Math.cos(tDay) > 0 ? '朝焼け ／ SUNRISE' : '夕焼け ／ SUNSET');
+      else if (e > -0.12) label = '薄明 ／ TWILIGHT';
+      else label = '夜 ／ NIGHT';
+      phaseEl.textContent = label;
+    }
+
+    renderer.render(scene, camera);
+  }
+  render();
+})();
+</script>
+</body>
+</html>

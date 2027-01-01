@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Gallery — Eiji Kato</title>
+  <meta name="description" content="Small experiments and things made for fun.">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='8' fill='%230B8BEE'/><g fill='%23FFCD00'><circle cx='10' cy='9' r='3'/><circle cx='22' cy='9' r='3'/><circle cx='16' cy='16' r='3'/><circle cx='10' cy='23' r='3'/><circle cx='22' cy='23' r='3'/></g><g fill='white'><circle cx='16' cy='9' r='3'/><circle cx='10' cy='16' r='3'/><circle cx='22' cy='16' r='3'/><circle cx='16' cy='23' r='3'/></g></svg>">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="gallery/gallery.css">
+  <script src="gallery/gallery.js"></script>
+</head>
+<body>
+  <div class="wrap">
+    <div class="topbar">
+      <a class="back" href="index.html">← Eiji Kato</a>
+      <div class="lang" role="group" aria-label="Language">
+        <button type="button" data-set-lang="en" aria-pressed="false">EN</button>
+        <button type="button" data-set-lang="ja" aria-pressed="false">日本語</button>
+      </div>
+    </div>
+
+    <header>
+      <h1><span class="en">Gallery</span><span class="ja">ギャラリー</span></h1>
+      <p class="lead"><span class="en">Small experiments and things made for fun.</span><span class="ja">遊びで作ったものや、ちょっとした実験の置き場です。</span></p>
+    </header>
+
+    <!-- To add an entry: make gallery/<name>/index.html and copy one <li> below. -->
+    <ul class="grid" style="margin: 0 0 40px">
+      <li><a class="tile" href="gallery/tokyo/index.html">
+        <img src="gallery/tokyo/thumbs/opus-5-6.jpg" alt="" width="640" height="360">
+        <div>
+          <strong><span class="en">Tokyo in 3D, by seven AI models</span><span class="ja">7つのAIが作った3Dの東京</span></strong>
+          <span class="d"><span class="en">The same one-paragraph request, given to seven generations of Claude Opus.</span><span class="ja">同じお題を、歴代の Claude Opus 7モデルに渡して比べました。</span></span>
+        </div>
+      </a></li>
+    </ul>
+
+    <footer>© 2026 Eiji Kato</footer>
+  </div>
+</body>
+</html>

@@ -1,0 +1,518 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Tokyo Day & Night</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { overflow: hidden; }
+        canvas { display: block; }
+        #info {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            color: white;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+            font-size: 14px;
+            text-shadow: 0 0 10px rgba(0,0,0,0.8);
+            pointer-events: none;
+            z-index: 100;
+        }
+        #time {
+            font-size: 48px;
+            font-weight: 100;
+            letter-spacing: 4px;
+        }
+    </style>
+</head>
+<body>
+    <div id="info">
+        <div id="time">00:00</div>
+        <div>TOKYO</div>
+    </div>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <script>
+        let scene, camera, renderer;
+        let buildings = [];
+        let cars = [];
+        let stars = [];
+        let tokyoTower;
+        let timeOfDay = 0;
+        let sunLight, ambientLight;
+        let skyMesh;
+
+        init();
+        animate();
+
+        function init() {
+            scene = new THREE.Scene();
+
+            camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 2000);
+            camera.position.set(80, 60, 120);
+            camera.lookAt(0, 20, 0);
+
+            renderer = new THREE.WebGLRenderer({ antialias: true });
+            renderer.setSize(window.innerWidth, window.innerHeight);
+            renderer.shadowMap.enabled = true;
+            renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+            document.body.appendChild(renderer.domElement);
+
+            // Sky dome
+            const skyGeometry = new THREE.SphereGeometry(800, 32, 32);
+            const skyMaterial = new THREE.ShaderMaterial({
+                uniforms: {
+                    topColor: { value: new THREE.Color(0x0077ff) },
+                    bottomColor: { value: new THREE.Color(0xffffff) },
+                    offset: { value: 20 },
+                    exponent: { value: 0.6 }
+                },
+                vertexShader: `
+                    varying vec3 vWorldPosition;
+                    void main() {
+                        vec4 worldPosition = modelMatrix * vec4(position, 1.0);
+                        vWorldPosition = worldPosition.xyz;
+                        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+                    }
+                `,
+                fragmentShader: `
+                    uniform vec3 topColor;
+                    uniform vec3 bottomColor;
+                    uniform float offset;
+                    uniform float exponent;
+                    varying vec3 vWorldPosition;
+                    void main() {
+                        float h = normalize(vWorldPosition + offset).y;
+                        gl_FragColor = vec4(mix(bottomColor, topColor, max(pow(max(h, 0.0), exponent), 0.0)), 1.0);
+                    }
+                `,
+                side: THREE.BackSide
+            });
+            skyMesh = new THREE.Mesh(skyGeometry, skyMaterial);
+            scene.add(skyMesh);
+
+            // Stars
+            const starGeometry = new THREE.BufferGeometry();
+            const starPositions = [];
+            for (let i = 0; i < 2000; i++) {
+                const theta = Math.random() * Math.PI * 2;
+                const phi = Math.random() * Math.PI * 0.5;
+                const r = 750;
+                starPositions.push(
+                    r * Math.sin(phi) * Math.cos(theta),
+                    r * Math.cos(phi) + 100,
+                    r * Math.sin(phi) * Math.sin(theta)
+                );
+            }
+            starGeometry.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+            const starMaterial = new THREE.PointsMaterial({ color: 0xffffff, size: 2, transparent: true, opacity: 0 });
+            const starField = new THREE.Points(starGeometry, starMaterial);
+            scene.add(starField);
+            stars.push(starField);
+
+            // Lights
+            sunLight = new THREE.DirectionalLight(0xffffcc, 1);
+            sunLight.position.set(100, 100, 50);
+            sunLight.castShadow = true;
+            sunLight.shadow.mapSize.width = 2048;
+            sunLight.shadow.mapSize.height = 2048;
+            sunLight.shadow.camera.near = 10;
+            sunLight.shadow.camera.far = 400;
+            sunLight.shadow.camera.left = -150;
+            sunLight.shadow.camera.right = 150;
+            sunLight.shadow.camera.top = 150;
+            sunLight.shadow.camera.bottom = -150;
+            scene.add(sunLight);
+
+            ambientLight = new THREE.AmbientLight(0x404040, 0.5);
+            scene.add(ambientLight);
+
+            // Ground
+            const groundGeometry = new THREE.PlaneGeometry(600, 600);
+            const groundMaterial = new THREE.MeshLambertMaterial({ color: 0x1a1a2e });
+            const ground = new THREE.Mesh(groundGeometry, groundMaterial);
+            ground.rotation.x = -Math.PI / 2;
+            ground.receiveShadow = true;
+            scene.add(ground);
+
+            // Roads
+            createRoads();
+
+            // Buildings
+            createBuildings();
+
+            // Tokyo Tower
+            createTokyoTower();
+
+            // Cars
+            createCars();
+
+            // Moon
+            const moonGeometry = new THREE.SphereGeometry(15, 32, 32);
+            const moonMaterial = new THREE.MeshBasicMaterial({ color: 0xffffee });
+            const moon = new THREE.Mesh(moonGeometry, moonMaterial);
+            moon.position.set(-200, 300, -300);
+            scene.add(moon);
+
+            window.addEventListener('resize', onWindowResize);
+        }
+
+        function createRoads() {
+            const roadMaterial = new THREE.MeshLambertMaterial({ color: 0x333344 });
+
+            // Main roads
+            for (let i = -2; i <= 2; i++) {
+                const roadH = new THREE.Mesh(
+                    new THREE.BoxGeometry(500, 0.1, 12),
+                    roadMaterial
+                );
+                roadH.position.set(0, 0.05, i * 50);
+                roadH.receiveShadow = true;
+                scene.add(roadH);
+
+                const roadV = new THREE.Mesh(
+                    new THREE.BoxGeometry(12, 0.1, 500),
+                    roadMaterial
+                );
+                roadV.position.set(i * 50, 0.05, 0);
+                roadV.receiveShadow = true;
+                scene.add(roadV);
+            }
+
+            // Road markings
+            const markingMaterial = new THREE.MeshBasicMaterial({ color: 0xffff00 });
+            for (let i = -2; i <= 2; i++) {
+                for (let j = -10; j <= 10; j++) {
+                    const marking = new THREE.Mesh(
+                        new THREE.BoxGeometry(4, 0.11, 0.3),
+                        markingMaterial
+                    );
+                    marking.position.set(j * 20, 0.06, i * 50);
+                    scene.add(marking);
+                }
+            }
+        }
+
+        function createBuildings() {
+            const buildingColors = [0x445566, 0x556677, 0x334455, 0x667788, 0x3d4f5f, 0x4a5a6a];
+
+            for (let x = -200; x <= 200; x += 25) {
+                for (let z = -200; z <= 200; z += 25) {
+                    // Skip roads and tower area
+                    if (Math.abs(x % 50) < 10 || Math.abs(z % 50) < 10) continue;
+                    if (Math.abs(x) < 30 && Math.abs(z) < 30) continue;
+
+                    const height = 15 + Math.random() * 60;
+                    const width = 8 + Math.random() * 12;
+                    const depth = 8 + Math.random() * 12;
+
+                    const buildingGeometry = new THREE.BoxGeometry(width, height, depth);
+                    const buildingMaterial = new THREE.MeshLambertMaterial({
+                        color: buildingColors[Math.floor(Math.random() * buildingColors.length)]
+                    });
+
+                    const building = new THREE.Mesh(buildingGeometry, buildingMaterial);
+                    building.position.set(x + (Math.random() - 0.5) * 5, height / 2, z + (Math.random() - 0.5) * 5);
+                    building.castShadow = true;
+                    building.receiveShadow = true;
+
+                    // Windows
+                    const windowGroup = new THREE.Group();
+                    const windowMaterial = new THREE.MeshBasicMaterial({ color: 0x88aacc });
+
+                    for (let wy = 3; wy < height - 2; wy += 4) {
+                        for (let wx = -width/2 + 2; wx < width/2 - 1; wx += 3) {
+                            // Front
+                            const windowF = new THREE.Mesh(
+                                new THREE.PlaneGeometry(1.5, 2),
+                                windowMaterial.clone()
+                            );
+                            windowF.position.set(wx, wy - height/2, depth/2 + 0.01);
+                            windowGroup.add(windowF);
+
+                            // Back
+                            const windowB = windowF.clone();
+                            windowB.position.z = -depth/2 - 0.01;
+                            windowB.rotation.y = Math.PI;
+                            windowGroup.add(windowB);
+                        }
+                        for (let wz = -depth/2 + 2; wz < depth/2 - 1; wz += 3) {
+                            // Right
+                            const windowR = new THREE.Mesh(
+                                new THREE.PlaneGeometry(1.5, 2),
+                                windowMaterial.clone()
+                            );
+                            windowR.position.set(width/2 + 0.01, wy - height/2, wz);
+                            windowR.rotation.y = Math.PI / 2;
+                            windowGroup.add(windowR);
+
+                            // Left
+                            const windowL = windowR.clone();
+                            windowL.position.x = -width/2 - 0.01;
+                            windowL.rotation.y = -Math.PI / 2;
+                            windowGroup.add(windowL);
+                        }
+                    }
+
+                    windowGroup.position.copy(building.position);
+                    scene.add(windowGroup);
+
+                    buildings.push({ mesh: building, windows: windowGroup });
+                    scene.add(building);
+                }
+            }
+        }
+
+        function createTokyoTower() {
+            tokyoTower = new THREE.Group();
+
+            const towerMaterial = new THREE.MeshLambertMaterial({ color: 0xff4400 });
+            const whiteMaterial = new THREE.MeshLambertMaterial({ color: 0xffffff });
+
+            // Main structure - 4 legs
+            const legGeometry = new THREE.CylinderGeometry(0.5, 3, 80, 8);
+            const positions = [
+                [8, 0, 8], [-8, 0, 8], [8, 0, -8], [-8, 0, -8]
+            ];
+
+            positions.forEach(([x, y, z], i) => {
+                const leg = new THREE.Mesh(legGeometry, i % 2 === 0 ? towerMaterial : whiteMaterial);
+                leg.position.set(x * 0.6, 40, z * 0.6);
+                leg.rotation.x = (z > 0 ? -1 : 1) * 0.12;
+                leg.rotation.z = (x > 0 ? 1 : -1) * 0.12;
+                tokyoTower.add(leg);
+            });
+
+            // Observation deck
+            const deckGeometry = new THREE.BoxGeometry(16, 6, 16);
+            const deck = new THREE.Mesh(deckGeometry, towerMaterial);
+            deck.position.y = 55;
+            tokyoTower.add(deck);
+
+            // Upper structure
+            const upperGeometry = new THREE.CylinderGeometry(1, 4, 35, 8);
+            const upper = new THREE.Mesh(upperGeometry, whiteMaterial);
+            upper.position.y = 75;
+            tokyoTower.add(upper);
+
+            // Antenna
+            const antennaGeometry = new THREE.CylinderGeometry(0.3, 0.8, 25, 8);
+            const antenna = new THREE.Mesh(antennaGeometry, towerMaterial);
+            antenna.position.y = 105;
+            tokyoTower.add(antenna);
+
+            // Top antenna
+            const topAntennaGeometry = new THREE.CylinderGeometry(0.1, 0.3, 15, 8);
+            const topAntenna = new THREE.Mesh(topAntennaGeometry, whiteMaterial);
+            topAntenna.position.y = 125;
+            tokyoTower.add(topAntenna);
+
+            // Cross bars
+            for (let y = 20; y < 80; y += 10) {
+                const barGeometry = new THREE.BoxGeometry(14 - y * 0.1, 1, 1);
+                const bar1 = new THREE.Mesh(barGeometry, y % 20 === 0 ? towerMaterial : whiteMaterial);
+                bar1.position.y = y;
+                tokyoTower.add(bar1);
+
+                const bar2 = bar1.clone();
+                bar2.rotation.y = Math.PI / 2;
+                tokyoTower.add(bar2);
+            }
+
+            // Tower lights
+            const lightGeometry = new THREE.SphereGeometry(0.5, 8, 8);
+            const lightMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+            for (let i = 0; i < 4; i++) {
+                const light = new THREE.Mesh(lightGeometry, lightMaterial);
+                light.position.set(
+                    Math.cos(i * Math.PI / 2) * 2,
+                    132,
+                    Math.sin(i * Math.PI / 2) * 2
+                );
+                tokyoTower.add(light);
+            }
+
+            tokyoTower.position.set(0, 0, 0);
+            tokyoTower.castShadow = true;
+            scene.add(tokyoTower);
+        }
+
+        function createCars() {
+            const carColors = [0xff0000, 0x0066ff, 0xffff00, 0x00ff00, 0xffffff, 0xff6600];
+
+            for (let i = 0; i < 30; i++) {
+                const carGroup = new THREE.Group();
+                const carColor = carColors[Math.floor(Math.random() * carColors.length)];
+
+                // Body
+                const bodyGeometry = new THREE.BoxGeometry(4, 1.5, 2);
+                const bodyMaterial = new THREE.MeshLambertMaterial({ color: carColor });
+                const body = new THREE.Mesh(bodyGeometry, bodyMaterial);
+                body.position.y = 0.75;
+                carGroup.add(body);
+
+                // Top
+                const topGeometry = new THREE.BoxGeometry(2, 1, 1.8);
+                const top = new THREE.Mesh(topGeometry, bodyMaterial);
+                top.position.y = 1.75;
+                carGroup.add(top);
+
+                // Headlights
+                const headlightMaterial = new THREE.MeshBasicMaterial({ color: 0xffffaa });
+                const headlight1 = new THREE.Mesh(new THREE.SphereGeometry(0.2, 8, 8), headlightMaterial);
+                headlight1.position.set(2, 0.6, 0.6);
+                carGroup.add(headlight1);
+                const headlight2 = headlight1.clone();
+                headlight2.position.z = -0.6;
+                carGroup.add(headlight2);
+
+                // Taillights
+                const taillightMaterial = new THREE.MeshBasicMaterial({ color: 0xff0000 });
+                const taillight1 = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 8), taillightMaterial);
+                taillight1.position.set(-2, 0.6, 0.6);
+                carGroup.add(taillight1);
+                const taillight2 = taillight1.clone();
+                taillight2.position.z = -0.6;
+                carGroup.add(taillight2);
+
+                // Random position on road
+                const roadIndex = Math.floor(Math.random() * 5) - 2;
+                const isHorizontal = Math.random() > 0.5;
+                const direction = Math.random() > 0.5 ? 1 : -1;
+                const offset = (Math.random() - 0.5) * 400;
+
+                if (isHorizontal) {
+                    carGroup.position.set(offset, 0.2, roadIndex * 50 + direction * 3);
+                    carGroup.rotation.y = direction > 0 ? 0 : Math.PI;
+                } else {
+                    carGroup.position.set(roadIndex * 50 + direction * 3, 0.2, offset);
+                    carGroup.rotation.y = direction > 0 ? Math.PI / 2 : -Math.PI / 2;
+                }
+
+                cars.push({
+                    mesh: carGroup,
+                    speed: 0.3 + Math.random() * 0.4,
+                    direction: direction,
+                    isHorizontal: isHorizontal
+                });
+
+                scene.add(carGroup);
+            }
+        }
+
+        function updateDayNight() {
+            timeOfDay += 0.001;
+            if (timeOfDay > 1) timeOfDay = 0;
+
+            const hour = timeOfDay * 24;
+            const displayHour = Math.floor(hour);
+            const displayMinute = Math.floor((hour - displayHour) * 60);
+            document.getElementById('time').textContent =
+                String(displayHour).padStart(2, '0') + ':' + String(displayMinute).padStart(2, '0');
+
+            // Sun position
+            const sunAngle = (timeOfDay - 0.25) * Math.PI * 2;
+            sunLight.position.x = Math.cos(sunAngle) * 200;
+            sunLight.position.y = Math.sin(sunAngle) * 200;
+
+            // Day/night intensity
+            const dayFactor = Math.max(0, Math.sin(sunAngle));
+            const nightFactor = 1 - dayFactor;
+
+            sunLight.intensity = dayFactor * 1.2;
+            ambientLight.intensity = 0.1 + dayFactor * 0.4;
+
+            // Sky colors
+            const skyMaterial = skyMesh.material;
+            if (dayFactor > 0.3) {
+                // Day
+                skyMaterial.uniforms.topColor.value.setRGB(0.2 + dayFactor * 0.3, 0.4 + dayFactor * 0.4, 0.8 + dayFactor * 0.2);
+                skyMaterial.uniforms.bottomColor.value.setRGB(0.8 + dayFactor * 0.2, 0.85 + dayFactor * 0.15, 0.9 + dayFactor * 0.1);
+            } else if (dayFactor > 0.1) {
+                // Sunset/sunrise
+                const t = (dayFactor - 0.1) / 0.2;
+                skyMaterial.uniforms.topColor.value.setRGB(0.1 + t * 0.4, 0.05 + t * 0.3, 0.2 + t * 0.5);
+                skyMaterial.uniforms.bottomColor.value.setRGB(0.9, 0.4 + t * 0.3, 0.2 + t * 0.5);
+                sunLight.color.setRGB(1, 0.6 + t * 0.4, 0.4 + t * 0.6);
+            } else {
+                // Night
+                skyMaterial.uniforms.topColor.value.setRGB(0.02, 0.02, 0.08);
+                skyMaterial.uniforms.bottomColor.value.setRGB(0.05, 0.05, 0.15);
+                sunLight.color.setRGB(0.3, 0.3, 0.5);
+            }
+
+            // Stars visibility
+            stars.forEach(star => {
+                star.material.opacity = nightFactor * 0.8;
+            });
+
+            // Window lights
+            buildings.forEach(building => {
+                building.windows.children.forEach((window, i) => {
+                    const isLit = (Math.sin(i * 1.5 + timeOfDay * 10) > 0.3) || nightFactor > 0.5;
+                    if (nightFactor > 0.5 && isLit) {
+                        window.material.color.setHex(0xffdd88);
+                        window.material.opacity = 0.9;
+                    } else if (dayFactor > 0.3) {
+                        window.material.color.setHex(0x88aacc);
+                        window.material.opacity = 0.7;
+                    } else {
+                        const r = Math.random();
+                        if (r > 0.7) {
+                            window.material.color.setHex(0xffdd88);
+                        } else {
+                            window.material.color.setHex(0x223344);
+                        }
+                    }
+                });
+            });
+        }
+
+        function updateCars() {
+            cars.forEach(car => {
+                if (car.isHorizontal) {
+                    car.mesh.position.x += car.speed * car.direction;
+                    if (car.mesh.position.x > 250) car.mesh.position.x = -250;
+                    if (car.mesh.position.x < -250) car.mesh.position.x = 250;
+                } else {
+                    car.mesh.position.z += car.speed * car.direction;
+                    if (car.mesh.position.z > 250) car.mesh.position.z = -250;
+                    if (car.mesh.position.z < -250) car.mesh.position.z = 250;
+                }
+            });
+        }
+
+        function onWindowResize() {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        }
+
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Rotate camera slowly around the city
+            const time = Date.now() * 0.0001;
+            camera.position.x = Math.cos(time) * 150;
+            camera.position.z = Math.sin(time) * 150;
+            camera.position.y = 50 + Math.sin(time * 2) * 20;
+            camera.lookAt(0, 30, 0);
+
+            updateDayNight();
+            updateCars();
+
+            // Subtle tower light blinking
+            if (tokyoTower) {
+                const blink = Math.sin(Date.now() * 0.005) > 0;
+                tokyoTower.children.forEach(child => {
+                    if (child.material && child.material.color && child.material.color.getHex() === 0xff0000) {
+                        child.visible = blink;
+                    }
+                });
+            }
+
+            renderer.render(scene, camera);
+        }
+    </script>
+</body>
+</html>
